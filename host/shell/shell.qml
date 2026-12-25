@@ -37,20 +37,15 @@ ShellRoot {
   // The kit reads the theme once, since Omarchy's shell pushes later ones to it; here the manager rewrites the files
   readonly property string themeDir: Quickshell.env("OCULUS_THEME_DIR") || Commons.Color.currentThemePath
 
-  FileView {
+  // The kit's own watcher: it reads afresh after each change, which a FileView on its own does not reliably
+  Commons.WatchedFile {
     path: root.themeDir + "/colors.toml"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: Commons.Color.loadColors(text())
+    onTextChanged: Commons.Color.loadColors(text)
   }
 
-  FileView {
+  Commons.WatchedFile {
     path: root.themeDir + "/shell.toml"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: Commons.Color.loadShell(text())
+    onTextChanged: Commons.Color.loadShell(text)
   }
 
   PluginBarApi {
