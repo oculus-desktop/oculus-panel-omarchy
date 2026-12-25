@@ -248,15 +248,78 @@ def disable(plugin):
 
 # --- installed plugins ---
 
+def bar_entry(shell, plugin):
+    """The bar section holding the plugin and its place in it, or (None, None)."""
+    for entries in shell.get("bar", {}).get("layout", {}).values():
+        if isinstance(entries, list):
+            for index, entry in enumerate(entries):
+                if entry_id(entry) == plugin:
+                    return entries, index
+    return None, None
+
+
+def move(plugin, step):
+    """One place earlier (-1) or later (1) among the bar's plugins, across the bar's sections."""
+    shell = load_shell()
+    layout = shell.get("bar", {}).get("layout", {})
+    order = ("left", "centerBegin", "center", "centerEnd", "right", "tray")
+    places = [(layout[name], i) for name in order if isinstance(layout.get(name), list)
+              for i in range(len(layout[name]))]
+    ids = [entry_id(entries[i]) for entries, i in places]
+    if plugin not in ids:
+        raise Failure(f"{plugin} is not in the bar")
+    # Swap with the next one that is installed here: the bar also lists Omarchy's own widgets
+    at = ids.index(plugin)
+    other = at + step
+    while 0 <= other < len(ids) and not (plugins_dir() / str(ids[other])).is_dir():
+        other += step
+    if not 0 <= other < len(ids):
+        return
+    (a, i), (b, j) = places[at], places[other]
+    a[i], b[j] = b[j], a[i]
+    write_json(shell_path(), shell)
+
+
+def configure(plugin, settings):
+    """Keeps the settings in the plugin's own entry of shell.json, where Omarchy keeps them."""
+    check_id(plugin)
+    if not isinstance(settings, dict) or "id" in settings:
+        raise Failure("settings are a JSON object without an id")
+    shell = load_shell()
+    entries, index = bar_entry(shell, plugin)
+    if entries is None:
+        entries = shell.get("plugins", [])
+        index = next((i for i, entry in enumerate(entries) if entry_id(entry) == plugin), None)
+        if index is None:
+            raise Failure(f"{plugin} is not enabled")
+    old = entries[index] if isinstance(entries[index], dict) else {"id": plugin}
+    entries[index] = {**old, **settings}
+    write_json(shell_path(), shell)
+
+
 def installed():
     shell = load_shell()
     result = []
+    layout = shell.get("bar", {}).get("layout", {})
+    flat = [entry_id(e) for name in ("left", "centerBegin", "center", "centerEnd", "right", "tray")
+            for e in layout.get(name, [])]
     for folder in sorted(plugins_dir().glob("*")):
         if not folder.is_dir() or not ID.match(folder.name):
             continue
         manifest = read_json(folder / "manifest.json", {}) or {}
         source = read_json(state_file(folder.name, ".source.json"), {}) or {}
+        entries, index = bar_entry(shell, folder.name)
+        if entries is None:
+            entry = next((e for e in shell.get("plugins", []) if entry_id(e) == folder.name), None)
+        else:
+            entry = entries[index]
+        widget = manifest.get("barWidget") or {}
         result.append({
+            "schema": widget.get("schema") or [],
+            "defaults": widget.get("defaults") or {},
+            "settings": {k: v for k, v in entry.items() if k != "id"} if isinstance(entry, dict) else {},
+            "in_bar": entries is not None,
+            "position": flat.index(folder.name) if folder.name in flat else len(flat),
             "id": folder.name,
             "name": manifest.get("name") or folder.name,
             "version": str(manifest.get("version", "")),
@@ -464,6 +527,12 @@ def run(argv):
     command.add_argument("--json", action="store_true")
     for name in ("remove", "enable", "disable"):
         commands.add_parser(name).add_argument("plugin")
+    command = commands.add_parser("move")
+    command.add_argument("plugin")
+    command.add_argument("direction", choices=("earlier", "later"))
+    command = commands.add_parser("set")
+    command.add_argument("plugin")
+    command.add_argument("settings", type=json.loads)
     command = commands.add_parser("allow")
     command.add_argument("plugin")
     command.add_argument("permissions", type=json.loads)
@@ -507,6 +576,10 @@ def run(argv):
         if not manifest:
             raise Failure(f"{args.plugin} is not installed")
         enable(args.plugin, manifest)
+    elif args.command == "move":
+        move(check_id(args.plugin), -1 if args.direction == "earlier" else 1)
+    elif args.command == "set":
+        configure(args.plugin, args.settings)
     elif args.command == "allow":
         allow(args.plugin, args.permissions)
 

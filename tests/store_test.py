@@ -80,6 +80,22 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.widget(), "two")
         self.assertFalse(store.installed()[0]["verified"])
 
+    def test_settings_and_order(self):
+        store.add("a.b")
+        (store.plugins_dir() / "c.d").mkdir()
+        shell = store.load_shell()
+        shell["bar"]["layout"]["right"] += [{"id": "omarchy.clock"}, {"id": "c.d"}]
+        store.write_json(store.shell_path(), shell)
+        store.configure("a.b", {"refresh": 5})
+        store.move("a.b", 1)
+        order = [entry["id"] for entry in store.load_shell()["bar"]["layout"]["right"]]
+        self.assertEqual(order, ["c.d", "omarchy.clock", "a.b"])
+        item = next(i for i in store.installed() if i["id"] == "a.b")
+        self.assertEqual(item["settings"], {"refresh": 5})
+        self.assertTrue(item["in_bar"])
+        with self.assertRaises(store.Failure):
+            store.configure("a.b", {"id": "x"})
+
     def test_check_installs_nothing(self):
         self.assertEqual(store.check("a.b")["name"], "AB")
         self.assertEqual(store.installed(), [])

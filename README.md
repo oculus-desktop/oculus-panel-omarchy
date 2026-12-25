@@ -3,7 +3,7 @@
 Omarchy bar plugins in Wingpanel. **Not ready to ship:** nothing packages or enables this yet.
 
 ## Installing
-`omarchy plugin catalog|list|add|update|remove|enable|disable|allow` (`store/omarchy`), which Software also runs. `add`
+`omarchy plugin catalog|list|add|update|remove|enable|disable|move|set|allow` (`store/omarchy`), which Software also runs. `add`
 takes a marketplace id (installed at the commit the marketplace verified, else validated) or a git https address;
 `update` takes the newest commit, as Omarchy does, and holds one that asks for more than before until `--approve`.
 Accounts a parent supervises cannot add or update plugins.
