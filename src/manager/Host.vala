@@ -312,6 +312,8 @@ public class PanelPlugins.Host : Object {
             launcher.setenv ("OCULUS_PLUGIN_WIDGET", widget.widget_path, true);
             launcher.setenv ("OCULUS_PLUGIN_SERVICE", widget.service_path, true);
             launcher.setenv ("OCULUS_PLUGIN_PANEL", widget.panel_path, true);
+            // With full access the plugin has the real home folder, which holds no Omarchy theme
+            launcher.setenv ("OCULUS_THEME_DIR", paths.theme_dir, true);
             launcher.setenv ("OCULUS_PLUGIN_SETTINGS", widget.settings, true);
             launcher.setenv ("OCULUS_PLUGIN_SOCKET", socket_path, true);
             launcher.setenv ("OCULUS_PLUGIN_BROKER", Path.build_filename (Path.get_dirname (socket_path), "broker.sock"), true);
