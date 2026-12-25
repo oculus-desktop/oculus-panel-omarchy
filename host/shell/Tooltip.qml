@@ -39,6 +39,7 @@ Item {
 
   // A layer surface like the widget's own: a popup of it does not show in our compositor
   PanelWindow {
+    id: tip
     // Room around the box for its shadow, the stylesheet's tooltip margin
     readonly property int edge: 3
 
@@ -78,7 +79,7 @@ Item {
     Rectangle {
       id: box
       anchors.fill: parent
-      anchors.margins: parent.edge
+      anchors.margins: tip.edge
       radius: 3
       color: Commons.Color.tooltip.background
 
