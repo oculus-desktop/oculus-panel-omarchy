@@ -111,7 +111,7 @@ ShellRoot {
     onTriggered: root.sendTargets()
   }
 
-  Tooltip { id: tooltip }
+  Tooltip { id: tooltip; host: window }
 
   // Omarchy's menu is not a plugin here; the stand-in command takes the request to the manager
   function menu(method, payload) {
