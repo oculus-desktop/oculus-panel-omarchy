@@ -1,0 +1,14 @@
+import QtQuick
+import qs.Commons
+
+// The accent ring around whatever has the keyboard
+Rectangle {
+  property real targetRadius: Elementary.controlRadius
+
+  anchors.fill: parent
+  anchors.margins: -2
+  radius: targetRadius + 2
+  color: "transparent"
+  border.width: 2
+  border.color: Elementary.accent(0.3)
+}

@@ -112,14 +112,18 @@ Item {
       id: trigger
       width: parent.width
       height: root.rowHeight
-      radius: Style.cornerRadius
+      radius: Elementary.controlRadius
 
       readonly property bool _focused: trigger.activeFocus
       readonly property bool _hot: triggerHover.hovered || root.hasCursor
       readonly property var _borderSpec: Border.controlSpec(trigger._focused ? "focus" : (trigger._hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
 
-      color: Style.controlFill(trigger._focused, trigger._hot, root.foreground, root.accent)
-      borderSpec: _borderSpec
+      color: Elementary.raisedFill
+      borderSpec: Border.flat(Elementary.border, 1)
+
+      DropShadow {}
+      Bevel {}
+      FocusRing { visible: trigger._focused || root.hasCursor }
 
       activeFocusOnTab: true
 
@@ -195,6 +199,8 @@ Item {
           color: root.background
           borderSpec: root.popupBorderSpec
           radius: Style.cornerRadius
+
+          DropShadow { level: 4; radius: Style.cornerRadius }
         }
 
         onOpened: {

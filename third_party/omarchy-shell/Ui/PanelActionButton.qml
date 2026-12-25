@@ -57,7 +57,9 @@ BorderSurface {
 
   implicitWidth: size
   implicitHeight: size
-  radius: Style.cornerRadius
+  radius: Elementary.controlRadius
+
+  readonly property bool _framed: bordered && !outlined
 
   readonly property bool _showFocusRing: focusable && activeFocus
   readonly property bool _hot: (mouse.containsMouse || root.hasCursor) && root.enabled
@@ -69,14 +71,17 @@ BorderSurface {
       ? Border.controlSpec("hover-cursor", hoverColor, hoverColor)
       : (bordered ? Border.controlSpec("normal", foreground, Commons.Color.accent) : Border.none()))
 
-  color: _showFocusRing
-    ? Style.focusFillFor(hoverColor, hoverColor)
-    : (_hot && !outlined
-      ? Style.hoverFillFor(hoverColor, hoverColor)
-      : "transparent")
-  borderSpec: _borderSpec
+  color: mouse.pressed ? Elementary.sunkenFill
+    : _framed ? Elementary.raisedFill
+    : _hot && !outlined ? Style.hoverFillFor(hoverColor, hoverColor)
+    : "transparent"
+  borderSpec: outlined ? _borderSpec : (_framed ? Border.flat(Elementary.border, 1) : Border.none())
 
   Behavior on color { ColorAnimation { duration: Style.duration(60) } }
+
+  DropShadow { visible: root._framed; sunken: mouse.pressed; radius: root.radius }
+  Bevel { visible: root._framed; sunken: mouse.pressed; radius: root.radius }
+  FocusRing { visible: root._showFocusRing || root.hasCursor; targetRadius: root.radius }
 
   Image {
     visible: root.iconSource !== ""

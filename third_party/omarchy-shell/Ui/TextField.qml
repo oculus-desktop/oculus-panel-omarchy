@@ -62,8 +62,12 @@ TextField {
   bottomPadding: verticalPadding + Border.bottom(_borderSpec)
 
   background: BorderSurface {
-    color: Style.controlFill(root._focused, root._hot, root.foreground, root.accent)
-    borderSpec: root._borderSpec
-    radius: Style.cornerRadius
+    color: Elementary.entryFill
+    borderSpec: Border.flat((root._focused || root.hasCursor) && !Elementary.dark ? Color.accent : Elementary.border, 1)
+    radius: Elementary.controlRadius
+
+    DropShadow { sunken: true }
+    Bevel { sunken: true }
+    FocusRing { visible: root._focused || root.hasCursor }
   }
 }

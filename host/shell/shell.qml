@@ -173,7 +173,7 @@ ShellRoot {
   function applyStyle() {
     Commons.Style.fontFamily = "Inter"
     Commons.Style.resolvedFontFamily = "Inter"
-    Commons.Style.cornerRadius = 9
+    Commons.Style.cornerRadius = 6
   }
 
   function load() {

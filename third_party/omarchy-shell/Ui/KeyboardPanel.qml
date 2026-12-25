@@ -542,6 +542,9 @@ PanelWindow {
     padding: root.padding
     radius: Style.cornerRadius
 
+    DropShadow { level: 4; radius: card.radius }
+    Bevel { radius: card.radius }
+
     // The card fades in as it grows out of the bar from just under full size,
     // toward the icon it hangs from, and goes in two thirds of the time. On a
     // switch within a section of the bar it doesn't: the card morphs over from

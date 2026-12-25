@@ -59,15 +59,13 @@ Item {
   // and blurs their edges. The derived sizes only carry floors low enough to
   // stay out of an override's way; at the default track height each one is
   // already above its floor, so nothing about the normal switch changes.
-  property int trackHeight: Math.max(22, Math.round(Style.spacing.controlHeight * 0.55))
-  property int trackWidth: Math.round(trackHeight * 1.9)
+  property int trackHeight: Math.max(26, Math.round(Style.spacing.controlHeight * 0.55))
+  property int trackWidth: trackHeight * 2
   // Derive knobSize from trackHeight - 2 * knobInset so top/bottom/left/right
   // gaps are always exact integers and the knob never touches the track border
   // at compact header sizes (e.g. 12–14px trackHeight).
-  property int knobInset: Math.max(
-    Math.ceil(Math.max(track.borderTop, 1)) + 1,
-    Math.round((trackHeight - Math.round(trackHeight * 0.72)) / 2)
-  )
+  // The knob fills the track, as GTK's does
+  property int knobInset: 1
   property int knobSize: Math.max(4, trackHeight - knobInset * 2)
 
   readonly property int _pad: cursorRing ? cursorPad : 0
@@ -89,12 +87,13 @@ Item {
     height: root.trackHeight
     anchors.centerIn: parent
     radius: root.rounded ? height / 2 : 0
-    color: root.checked
-      ? Style.selectedFillFor(root.foreground, root.accent)
-      : Style.normalFillFor(root.foreground, root.accent)
-    borderSpec: Border.controlSpec(root.checked ? "selected" : "normal", root.foreground, root.accent)
+    color: root.checked ? root.accent : Elementary.sunkenFill
+    borderSpec: Border.flat(root.checked && !Elementary.dark ? Qt.darker(root.accent, 1.18) : Elementary.border, 1)
 
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+    DropShadow { sunken: true; radius: track.radius }
+    Bevel { sunken: !root.checked; radius: track.radius }
 
     Rectangle {
       width: root.knobSize
@@ -102,10 +101,14 @@ Item {
       radius: root.rounded ? height / 2 : 0
       x: root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset
       y: root.knobInset
-      color: root.checked ? Style.selectedStateColor(root.foreground, root.accent) : Qt.darker(root.foreground, 1.25)
+      color: Elementary.raisedFill
+      border.width: 1
+      border.color: Elementary.border
 
       Behavior on x { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
-      Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+      DropShadow { level: 3; radius: parent.radius }
+      Bevel { radius: parent.radius }
     }
   }
 

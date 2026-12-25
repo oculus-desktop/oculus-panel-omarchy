@@ -169,6 +169,8 @@ PopupWindow {
     padding: root.padding
     radius: Style.cornerRadius
 
+    Bevel { radius: card.radius }
+
     // Grows out of the bar from just under full size as it fades in, as the
     // keyboard panels do, and goes in two thirds of the time.
     property real shown: root.open ? 1 : 0
