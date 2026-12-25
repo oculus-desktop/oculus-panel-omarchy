@@ -22,6 +22,7 @@ public class PanelPlugins.Service : Object {
     private uint reload_id = 0;
     private bool allow_full_access = false;
     private Theme theme;
+    private Desktop desktop = new Desktop ();
 
     internal async void start () {
         allow_full_access = yield may_have_full_access ();
@@ -103,7 +104,7 @@ public class PanelPlugins.Service : Object {
 
     private async void start_host (Host host) {
         try {
-            yield host.start (runtime_dir, allow_full_access);
+            yield host.start (runtime_dir, allow_full_access, desktop);
         } catch (Error e) {
             warning ("Could not start %s: %s", host.widget.id, e.message);
         }

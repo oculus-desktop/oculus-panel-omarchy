@@ -56,10 +56,34 @@ def drop_options(args):
     return args
 
 
+def hyprctl(args):
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature:
+        sys.exit("hyprctl: this plugin was not allowed to see windows")
+    json_wanted = "-j" in args
+    batch = "--batch" in args
+    words = [arg for arg in args if arg not in ("-j", "--batch")]
+    if not words:
+        sys.exit("hyprctl: no command")
+    requests = [part.strip() for part in words[0].split(";") if part.strip()] if batch else [" ".join(words)]
+    path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", signature, ".socket.sock")
+    failed = False
+    for request in requests:
+        with socket.socket(socket.AF_UNIX) as link:
+            link.connect(path)
+            link.sendall(((("j/" if json_wanted else "") + request)).encode())
+            reply = b"".join(iter(lambda: link.recv(65536), b"")).decode()
+        print(reply)
+        failed |= reply in ("unknown request", "not supported on Oculus")
+    sys.exit(1 if failed else 0)
+
+
 name = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 
-if name in ("omarchy-notification-send", "notify-send"):
+if name == "hyprctl":
+    hyprctl(args)
+elif name in ("omarchy-notification-send", "notify-send"):
     notify(args)
 elif name == "omarchy-launch-floating-terminal-with-presentation":
     wait = '; code=$?; printf "\\nFinished (%s). Press Enter to close." "$code"; read -r _'

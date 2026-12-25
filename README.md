@@ -34,6 +34,11 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
 color. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
 the others, and Omarchy's menus, are not there.
 
+## Hyprland
+A plugin allowed `windows` gets Hyprland's IPC sockets, answered from gala: `Quickshell.Hyprland` and `hyprctl` can
+list windows, workspaces and monitors, switch and focus, and move a window to a workspace. Anything else (Hyprland's
+configuration, special workspaces, focus grabs, `hyprsunset`) answers that it is not supported and is logged.
+
 ## Build
     meson setup build --prefix=/usr && meson test -C build && meson install -C build
     cmake -G Ninja -S host -B build-host -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build-host

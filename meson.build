@@ -30,7 +30,8 @@ constants.set_quoted('HOST_PATH', libexecdir / 'oculus-panel-host')
 constants.set_quoted('SHELL_DIR', shell_dir)
 constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
-config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala')
+config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
+                       'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -58,7 +59,7 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-launch-tui', 'omarchy-launch-or-focus-tui', 'omarchy-launch-terminal', 'xdg-terminal-exec',
                 'omarchy-launch-browser', 'omarchy-launch-webapp', 'xdg-open', 'omarchy-cmd-present',
                 'omarchy-cmd-missing', 'omarchy-pkg-present', 'omarchy-pkg-missing', 'omarchy-version',
-                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file']
+                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'hyprctl']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 
@@ -77,6 +78,11 @@ install_data('host/shell/shell.qml', install_dir: shell_dir)
 test(
     'config',
     executable('test-config', config_sources, files('tests/ConfigTest.vala'), dependencies: gio_deps)
+)
+
+test(
+    'hyprland',
+    executable('test-hyprland', config_sources, files('tests/HyprlandTest.vala'), dependencies: gio_deps)
 )
 
 test(

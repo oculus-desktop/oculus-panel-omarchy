@@ -21,6 +21,7 @@ public class PanelPlugins.Host : Object {
     private string permissions_text = "";
     private bool unconfined;
     private Broker? broker;
+    private HyprlandServer? hyprland;
     private Subprocess? session_proxy;
     private Subprocess? system_proxy;
     private Cancellable cancellable = new Cancellable ();
@@ -38,7 +39,7 @@ public class PanelPlugins.Host : Object {
     /**
      * Starts the host, sandboxed unless the user gave this plugin full access and the account may do that
      */
-    public async void start (string runtime_dir, bool allow_full_access) throws Error {
+    public async void start (string runtime_dir, bool allow_full_access, Desktop desktop) throws Error {
         var config = Environment.get_user_config_dir ();
         permissions_text = file_text (permissions_path (widget.id));
         permissions = Permissions.load (permissions_path (widget.id));
@@ -68,6 +69,11 @@ public class PanelPlugins.Host : Object {
 
         broker = new Broker (widget.id, terminal_command);
         broker.start (Path.build_filename (dir, "broker.sock"));
+
+        if (!unconfined && permissions.windows) {
+            hyprland = new HyprlandServer (desktop);
+            yield hyprland.start (Path.build_filename (dir, "hypr"));
+        }
 
         if (!unconfined) {
             grant_wayland ();
@@ -111,6 +117,7 @@ public class PanelPlugins.Host : Object {
         service.stop ();
         service.close ();
         broker?.stop ();
+        hyprland?.stop ();
         process?.force_exit ();
         session_proxy?.force_exit ();
         system_proxy?.force_exit ();
@@ -219,6 +226,14 @@ public class PanelPlugins.Host : Object {
             args.add ("--ro-bind");
             args.add (Path.build_filename (dir, "system-bus"));
             args.add ("/run/dbus/system_bus_socket");
+        }
+        if (hyprland != null) {
+            args.add ("--ro-bind");
+            args.add (Path.build_filename (dir, "hypr"));
+            args.add (Path.build_filename (runtime, "hypr", "oculus"));
+            args.add ("--setenv");
+            args.add ("HYPRLAND_INSTANCE_SIGNATURE");
+            args.add ("oculus");
         }
         args.add ("--setenv");
         args.add ("WAYLAND_DISPLAY");
