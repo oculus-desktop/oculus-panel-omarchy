@@ -30,9 +30,9 @@ ShellRoot {
     id: shellApi
     property var service: null
     function serviceFor(id) { return id === root.pluginId ? service : null }
-    function summon(id, payload) { return id === root.pluginId && root.open(payload) }
+    function summon(id, payload) { return id === "omarchy.menu" ? root.menu("summon", payload) : id === root.pluginId && root.open(payload) }
     function hide(id) { return id === root.pluginId && root.hide() }
-    function toggle(id, payload) { return id === root.pluginId && root.toggle(payload) }
+    function toggle(id, payload) { return id === "omarchy.menu" ? root.menu("toggle", payload) : id === root.pluginId && root.toggle(payload) }
   }
 
   // The kit reads the theme once, since Omarchy's shell pushes later ones to it; here the manager rewrites the files
@@ -82,6 +82,12 @@ ShellRoot {
     send({ type: "popup", open: popupOpen })
   }
 
+  // Omarchy's menu is not a plugin here; the stand-in command takes the request to the manager
+  function menu(method, payload) {
+    Quickshell.execDetached(["omarchy-shell", "shell", method, "omarchy.menu", String(payload || "{}")])
+    return true
+  }
+
   function open(payload) {
     if (!panel || !panel.open) return false
     panel.open(payload || "")
@@ -107,6 +113,8 @@ ShellRoot {
     } else if (message.type === "close") {
       if (widget && widget.close) widget.close()
       if (panel && panel.opened === true) hide()
+    } else if (message.type === "select") {
+      selectMenu.show(message.payload)
     } else if (message.type === "summon") {
       open(message.payload)
     } else if (message.type === "hide") {
@@ -128,6 +136,11 @@ ShellRoot {
       if (connected) root.sendState()
       else Qt.quit() // the manager is gone, and Wingpanel's slot with it
     }
+  }
+
+  SelectMenu {
+    id: selectMenu
+    pluginId: root.pluginId
   }
 
   PanelWindow {

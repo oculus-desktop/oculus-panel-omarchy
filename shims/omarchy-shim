@@ -7,6 +7,8 @@ import os
 import shutil
 import socket
 import sys
+import tempfile
+import time
 
 VERSION = "4.6.3"
 
@@ -50,6 +52,37 @@ def terminal(command):
     broker({"action": "terminal", "command": command})
 
 
+def menu(method, payload):
+    broker({"action": "shell", "method": method, "id": "omarchy.menu", "payload": json.dumps(payload)})
+
+
+def menu_select(args):
+    """omarchy-menu-select prompt [option...] [-- --multiple --selected value ...], as Omarchy's prints it"""
+    if not args:
+        sys.exit(f"{name}: no prompt")
+    prompt, rest = args[0], args[1:]
+    extra = []
+    if "--" in rest:
+        rest, extra = rest[:rest.index("--")], rest[rest.index("--") + 1:]
+    options = rest
+    if not options and not sys.stdin.isatty():
+        options = sys.stdin.read().splitlines()
+    if not options:
+        sys.exit(f"{name}: nothing to pick from")
+    selected = [extra[i + 1] for i, word in enumerate(extra[:-1]) if word == "--selected"]
+
+    with tempfile.TemporaryDirectory() as folder:
+        selection, done = os.path.join(folder, "selection"), os.path.join(folder, "done")
+        menu("summon", {"mode": "select", "prompt": prompt, "options": options, "multiple": "--multiple" in extra,
+                        "selected": selected, "selectionFile": selection, "doneFile": done})
+        while not os.path.exists(done):
+            time.sleep(0.05)
+        if not os.path.exists(selection):
+            sys.exit(1)
+        with open(selection) as file:
+            sys.stdout.write(file.read())
+
+
 def drop_options(args):
     while args and args[0].startswith("--"):
         args = args[1:]
@@ -87,6 +120,10 @@ def shell(args):
     if len(args) < 3 or args[0] != "shell" or args[1] not in ("summon", "hide", "toggle", "call"):
         sys.exit(f"{name}: only shell summon, hide, toggle and call are here")
     method, plugin, rest = args[1], args[2], args[3:]
+    if plugin == "omarchy.menu":
+        # its payload stays as written, and is read by the manager
+        broker({"action": "shell", "method": method, "id": plugin, "payload": rest[-1] if rest else ""})
+        return
     if method == "call":
         if not rest:
             sys.exit(f"{name}: no function")
@@ -98,6 +135,18 @@ def shell(args):
 
 if name == "omarchy-shell":
     shell(args)
+elif name == "omarchy-menu":
+    verb = args[0] if args else "toggle"
+    if verb in ("toggle", "summon"):
+        menu(verb, {"menu": args[1] if len(args) > 1 else "root"})
+    elif verb not in ("close", "refresh", "ping"):
+        sys.exit(f"{name}: unknown verb")
+elif name == "omarchy-menu-timezone":
+    menu("summon", {"menu": "setup.region.timezone"})
+elif name == "omarchy-menu-keybindings" and not args:
+    menu("summon", {"menu": "learn.keybindings"})
+elif name == "omarchy-menu-select":
+    menu_select(args)
 elif name == "hyprctl":
     hyprctl(args)
 elif name in ("omarchy-notification-send", "notify-send"):

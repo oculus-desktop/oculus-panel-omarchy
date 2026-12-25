@@ -273,7 +273,7 @@ public class PanelPlugins.Host : Object {
 
     /** "summon", "hide", "toggle" or "call", for the plugin's panel. Null if there is nothing to ask. */
     public bool shell_request (string method, string argument, string function = "") {
-        if (connection == null || widget.panel_path == "" && method != "call") {
+        if (connection == null || widget.panel_path == "" && method != "call" && method != "select") {
             return false;
         }
 

@@ -31,7 +31,7 @@ constants.set_quoted('SHELL_DIR', shell_dir)
 constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
 config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
-                       'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
+                       'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -59,7 +59,8 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-launch-tui', 'omarchy-launch-or-focus-tui', 'omarchy-launch-terminal', 'xdg-terminal-exec',
                 'omarchy-launch-browser', 'omarchy-launch-webapp', 'xdg-open', 'omarchy-cmd-present',
                 'omarchy-cmd-missing', 'omarchy-pkg-present', 'omarchy-pkg-missing', 'omarchy-version',
-                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'hyprctl', 'omarchy-shell']
+                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'omarchy-menu-timezone',
+                'omarchy-menu-keybindings', 'hyprctl', 'omarchy-shell']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 
@@ -79,7 +80,7 @@ test('store', find_program('python3'), args: ['-I', files('tests/store_test.py')
 # Omarchy's kit, with the host's shell on top
 install_subdir('third_party/omarchy-shell/Ui', install_dir: shell_dir)
 install_subdir('third_party/omarchy-shell/Commons', install_dir: shell_dir)
-install_data('host/shell/shell.qml', install_dir: shell_dir)
+install_data('host/shell/shell.qml', 'host/shell/SelectMenu.qml', install_dir: shell_dir)
 
 test(
     'config',
@@ -94,4 +95,9 @@ test(
 test(
     'sandbox',
     executable('test-sandbox', config_sources, files('tests/SandboxTest.vala'), dependencies: gio_deps)
+)
+
+test(
+    'menu',
+    executable('test-menu', config_sources, files('tests/MenuTest.vala'), dependencies: gio_deps)
 )

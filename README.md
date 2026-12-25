@@ -45,7 +45,12 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
 ## What plugins find inside
 `qs.Ui` and `qs.Commons` are Omarchy's own. `colors.toml` is written from the desktop's light or dark style and accent
 color. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
-the others, and Omarchy's menus, are not there.
+the others are not there.
+
+## Omarchy's menu
+`omarchy-menu` opens the Oculus screen that matches the part of the menu asked for (`src/manager/Menu.vala`): the app
+launcher, quick settings or a System Settings page. `omarchy-menu-select` shows a list to pick from, in the plugin's own
+host. A plugin cannot add to either.
 
 ## Panels, overlays and menus
 A plugin with one of these is enabled by the `plugins` list of `shell.json` (or by being in the bar). Show it with

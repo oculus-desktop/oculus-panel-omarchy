@@ -7,7 +7,7 @@
  * per line, one JSON answer per line. Every request comes from plugin code.
  */
 public class PanelPlugins.Broker : Object {
-    private const size_t MAX_LINE = 16 * 1024;
+    private const size_t MAX_LINE = 64 * 1024; // room for a list to pick from, such as every time zone
     private const int64 MIN_INTERVAL = 2 * TimeSpan.SECOND;
     private const uint MAX_CONNECTIONS = 8;
     private uint connections = 0;
@@ -16,7 +16,7 @@ public class PanelPlugins.Broker : Object {
     /** The command line that runs argv in a terminal, in the plugin's sandbox */
     public delegate string[] TerminalCommand (string[] argv);
 
-    /** The plugin's own panel; it cannot name another plugin's */
+    /** The plugin's own panel, or "select" for a list to pick from; it cannot name another plugin's */
     public delegate bool ShellRequest (string method, string argument, string function);
 
     private TerminalCommand terminal_command;
@@ -101,6 +101,9 @@ public class PanelPlugins.Broker : Object {
             if (method != "summon" && method != "hide" && method != "toggle" && method != "call") {
                 return "unknown method";
             }
+            if (get_string (request, "id") == "omarchy.menu") {
+                return menu_request (method, get_string (request, "payload"));
+            }
             if (get_string (request, "id") != id) {
                 return "only its own panel";
             }
@@ -112,11 +115,9 @@ public class PanelPlugins.Broker : Object {
             return "unknown action";
         }
 
-        var now = get_monotonic_time ();
-        if (last.contains (action) && now - last[action] < MIN_INTERVAL) {
+        if (too_soon (action)) {
             return "too soon";
         }
-        last[action] = now;
 
         try {
             switch (action) {
@@ -157,6 +158,57 @@ public class PanelPlugins.Broker : Object {
                     new Subprocess (NONE, "com.oculusdesktop.terminal", "--execute=" + string.joinv (" ", quoted));
                     return null;
             }
+        } catch (Error e) {
+            return e.message;
+        }
+    }
+
+    private bool too_soon (string action) {
+        var now = get_monotonic_time ();
+        if (last.contains (action) && now - last[action] < MIN_INTERVAL) {
+            return true;
+        }
+        last[action] = now;
+        return false;
+    }
+
+    /* What Omarchy's shell would do with its menu plugin: show a list to pick from, or open a part of the menu */
+    private string? menu_request (string method, string payload) {
+        if (method == "hide" || method == "call") {
+            return null;
+        }
+
+        var parser = new Json.Parser ();
+        Json.Object? object = null;
+        try {
+            parser.load_from_data (payload == "" ? "{}" : payload);
+            var root = parser.get_root ();
+            if (root != null && root.get_node_type () == OBJECT) {
+                object = root.get_object ();
+            }
+        } catch (Error e) {
+            return "not JSON";
+        }
+        if (object == null) {
+            return "not an object";
+        }
+
+        var mode = get_string (object, "mode");
+        if (mode == "select") {
+            return shell_request ("select", payload, "") ? null : "cannot show a list here";
+        }
+
+        var screen = Menu.screen (mode == "keybindings" ? mode : get_string (object, "menu"));
+        if (screen == null) {
+            return "not on Oculus";
+        }
+        if (too_soon ("menu")) {
+            return "too soon";
+        }
+
+        try {
+            Menu.open (screen);
+            return null;
         } catch (Error e) {
             return e.message;
         }
