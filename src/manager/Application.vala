@@ -1,0 +1,185 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+public struct PanelPlugins.WidgetInfo {
+    public string id;
+    public uint width;
+}
+
+[DBus (name = "com.oculusdesktop.PanelPlugins")]
+public class PanelPlugins.Service : Object {
+    /** A widget was added or removed */
+    public signal void changed ();
+    public signal void width_changed (string id, uint width);
+    /** A widget opened its panel */
+    public signal void popup_opened (string id);
+
+    private GenericArray<Host> hosts = new GenericArray<Host> ();
+    private string config_dir;
+    private string runtime_dir;
+    private GenericArray<FileMonitor> monitors = new GenericArray<FileMonitor> ();
+    private uint reload_id = 0;
+
+    internal void start () {
+        config_dir = Path.build_filename (Environment.get_user_config_dir (), "omarchy");
+        runtime_dir = Path.build_filename (Environment.get_user_runtime_dir (), "oculus-panel-plugins");
+        DirUtils.create_with_parents (runtime_dir, 0700);
+        DirUtils.create_with_parents (Path.build_filename (config_dir, "plugins"), 0755);
+
+        foreach (unowned var path in new string[] { config_dir, Path.build_filename (config_dir, "plugins") }) {
+            try {
+                var monitor = File.new_for_path (path).monitor_directory (WATCH_MOVES);
+                monitor.changed.connect (queue_reload);
+                monitors.add (monitor);
+            } catch (Error e) {
+                warning ("Cannot watch %s: %s", path, e.message);
+            }
+        }
+
+        reload ();
+    }
+
+    internal void stop () {
+        for (uint i = 0; i < hosts.length; i++) {
+            hosts[i].stop ();
+        }
+    }
+
+    public WidgetInfo[] list () throws Error {
+        var result = new WidgetInfo[hosts.length];
+        for (uint i = 0; i < hosts.length; i++) {
+            result[i] = { hosts[i].widget.id, hosts[i].width };
+        }
+        return result;
+    }
+
+    /** Where Wingpanel put a widget's slot, in the coordinates of its monitor */
+    public void set_slot (string id, string output, int x, int y, int height, string foreground, bool visible) throws Error {
+        for (uint i = 0; i < hosts.length; i++) {
+            if (hosts[i].widget.id == id) {
+                hosts[i].set_slot (output, x, y, height, foreground, visible);
+            }
+        }
+    }
+
+    public void close_popups () throws Error {
+        for (uint i = 0; i < hosts.length; i++) {
+            hosts[i].close_popup ();
+        }
+    }
+
+    // Each widget is its own process, so only one open panel at a time is kept here
+    private void on_popup_opened (string id) {
+        for (uint i = 0; i < hosts.length; i++) {
+            if (hosts[i].widget.id != id) {
+                hosts[i].close_popup ();
+            }
+        }
+
+        popup_opened (id);
+    }
+
+    private void queue_reload () {
+        if (reload_id != 0) {
+            Source.remove (reload_id);
+        }
+
+        reload_id = Timeout.add (500, () => {
+            reload_id = 0;
+            reload ();
+            return Source.REMOVE;
+        });
+    }
+
+    // Keeps the hosts of widgets that did not change
+    private void reload () {
+        var widgets = Config.load (config_dir);
+        var next = new GenericArray<Host> ();
+        var different = widgets.length != hosts.length;
+
+        for (uint i = 0; i < widgets.length; i++) {
+            Host? host = null;
+            for (uint j = 0; j < hosts.length; j++) {
+                if (hosts[j].widget.equals (widgets[i])) {
+                    host = hosts[j];
+                    different = different || i != j;
+                    hosts.remove_index (j);
+                    break;
+                }
+            }
+
+            if (host == null) {
+                different = true;
+                // An old host of this id holds the socket
+                for (uint j = 0; j < hosts.length; j++) {
+                    if (hosts[j].widget.id == widgets[i].id) {
+                        hosts[j].stop ();
+                        hosts.remove_index (j);
+                        break;
+                    }
+                }
+
+                host = new Host (widgets[i]);
+                var id = widgets[i].id;
+                unowned var created = host;
+                host.notify["width"].connect (() => width_changed (id, created.width));
+                host.popup_changed.connect ((open) => {
+                    if (open) {
+                        on_popup_opened (id);
+                    }
+                });
+                try {
+                    host.start (runtime_dir);
+                } catch (Error e) {
+                    warning ("Could not listen for %s: %s", id, e.message);
+                    continue;
+                }
+            }
+
+            next.add (host);
+        }
+
+        for (uint i = 0; i < hosts.length; i++) {
+            hosts[i].stop ();
+        }
+
+        hosts = next;
+        if (different) {
+            changed ();
+        }
+    }
+}
+
+public class PanelPlugins.Application : GLib.Application {
+    private PanelPlugins.Service service = new PanelPlugins.Service ();
+
+    public Application () {
+        Object (application_id: "com.oculusdesktop.PanelPlugins", flags: ApplicationFlags.IS_SERVICE);
+    }
+
+    public override bool dbus_register (DBusConnection connection, string object_path) throws Error {
+        base.dbus_register (connection, object_path);
+        connection.register_object (object_path, service);
+        return true;
+    }
+
+    public override void startup () {
+        base.startup ();
+        service.start ();
+        hold ();
+        Unix.signal_add (ProcessSignal.TERM, () => {
+            release ();
+            return Source.REMOVE;
+        });
+    }
+
+    public override void shutdown () {
+        service.stop ();
+        base.shutdown ();
+    }
+
+    public static int main (string[] args) {
+        return new Application ().run (args);
+    }
+}

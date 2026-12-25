@@ -1,0 +1,4 @@
+namespace PanelPlugins {
+    public const string HOST_PATH = @HOST_PATH@;
+    public const string SHELL_DIR = @SHELL_DIR@;
+}

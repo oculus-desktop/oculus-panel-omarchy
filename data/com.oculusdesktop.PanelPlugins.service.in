@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=com.oculusdesktop.PanelPlugins
+Exec=@libexecdir@/oculus-panel-plugins
