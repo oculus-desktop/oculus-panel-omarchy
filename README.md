@@ -62,7 +62,8 @@ A plugin with one of these is enabled by the `plugins` list of `shell.json` (or 
 ## The computer's settings and apps
 
 A plugin allowed to (`controls`) changes brightness, night light, power mode and Bluetooth through Omarchy's command
-names; one allowed `apps` sees the apps the user installed (the system image's are visible to every plugin). A plugin
+names; one allowed `apps` sees the apps the user installed (the system image's are visible to every plugin) and opens
+them, by name only: no files or arguments of its choosing. A plugin
 can open a file it can see in the text editor, and update or remove itself.
 
 ## Settings and commands

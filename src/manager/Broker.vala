@@ -15,6 +15,8 @@ public class PanelPlugins.Broker : Object {
     public string id { get; construct; }
     /** Allowed to change brightness, night light, power mode and Bluetooth */
     public bool may_control { get; set; }
+    /** Allowed to open the computer's apps */
+    public bool may_launch { get; set; }
     /** The file on the computer behind a path in the sandbox, or null if the plugin cannot see it */
     public delegate string? HostPath (string path);
     public HostPath? host_path { private get; owned set; }
@@ -203,7 +205,7 @@ public class PanelPlugins.Broker : Object {
         }
 
         if (action != "notify" && action != "open-url" && action != "terminal" && action != "edit" &&
-            action != "plugin") {
+            action != "plugin" && action != "launch") {
             return "unknown action";
         }
 
@@ -241,6 +243,26 @@ public class PanelPlugins.Broker : Object {
                     var files = new List<File> ();
                     files.append (File.new_for_path (path));
                     editor.launch (files, null);
+                    return null;
+
+                case "launch":
+                    // By name only: a plugin chooses no program, argument or file
+                    if (!may_launch) {
+                        return "not allowed to open apps";
+                    }
+                    var name = get_string (request, "id");
+                    var app = new DesktopAppInfo (name.has_suffix (".desktop") ? name : name + ".desktop");
+                    if (app == null) {
+                        return "no such app";
+                    }
+                    var app_action = get_string (request, "app_action");
+                    if (app_action == "") {
+                        app.launch (null, null);
+                    } else if (app_action in app.list_actions ()) {
+                        app.launch_action (app_action, null);
+                    } else {
+                        return "no such action";
+                    }
                     return null;
 
                 case "plugin":

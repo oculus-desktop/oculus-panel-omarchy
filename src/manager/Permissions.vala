@@ -25,7 +25,7 @@ public class PanelPlugins.Permissions : Object {
     public bool full_access { get; set; }
     /** Change brightness, night light, power mode and Bluetooth */
     public bool controls { get; set; }
-    /** See which apps are installed, beyond those of the system image */
+    /** See which apps are installed, beyond those of the system image, and open them */
     public bool apps { get; set; }
     public GenericArray<Folder> folders = new GenericArray<Folder> ();
     public GenericArray<string> session_bus = new GenericArray<string> ();

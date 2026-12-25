@@ -88,6 +88,33 @@ def menu_select(args):
             sys.stdout.write(file.read())
 
 
+def launch(app, action=""):
+    broker({"action": "launch", "id": app, "app_action": action})
+
+
+def gtk_launch(args):
+    """gtk-launch [--] ID [--action NAME]; files are not handed on"""
+    action = args[args.index("--action") + 1] if "--action" in args[:-1] else ""
+    words = [arg for arg in args if arg != "--"]
+    if not words or words[0].startswith("-"):
+        sys.exit(f"{name}: no app")
+    if len(words) > 1 and not action:
+        sys.exit(f"{name}: a plugin cannot open files in an app")
+    launch(words[0], action)
+
+
+def run_in_session(args):
+    """uwsm-app [options] -- COMMAND: there is no session manager here, so an app is asked for and the rest runs"""
+    if "--" in args:
+        args = args[args.index("--") + 1:]
+    if not args:
+        sys.exit(f"{name}: no command")
+    if args[0].endswith(".desktop"):
+        launch(args[0])
+    else:
+        os.execvp(args[0], args)
+
+
 def drop_options(args):
     while args and args[0].startswith("--"):
         args = args[1:]
@@ -157,6 +184,21 @@ elif name == "omarchy-menu-keybindings" and not args:
     menu("summon", {"menu": "learn.keybindings"})
 elif name == "omarchy-menu-select":
     menu_select(args)
+elif name == "gtk-launch":
+    gtk_launch(args)
+elif name == "gio" and args[:1] == ["launch"] and len(args) == 2:
+    launch(os.path.basename(args[1]))
+elif name == "gio":
+    os.execv("/usr/bin/gio", ["gio", *args])
+elif name == "uwsm-app":
+    run_in_session(args)
+elif name == "uwsm" and args[:1] == ["app"]:
+    run_in_session(args[1:])
+elif name == "omarchy-launch-or-focus":
+    # There is no focusing by pattern: the app itself decides what a second start does
+    if len(args) > 1:
+        os.execvp("sh", ["sh", "-c", " ".join(args[1:])])
+    launch(args[0] if args else "")
 elif name == "hyprctl":
     hyprctl(args)
 elif name in ("omarchy-notification-send", "notify-send"):

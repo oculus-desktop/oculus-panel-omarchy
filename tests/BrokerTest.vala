@@ -63,6 +63,14 @@ int main (string[] args) {
     Environment.set_variable ("XDG_DATA_HOME", data, true);
     Environment.set_variable ("XDG_DATA_DIRS", data, true);
     Environment.set_variable ("XDG_CONFIG_HOME", data, true);
+    DirUtils.create_with_parents (data + "/applications", 0700);
+    try {
+        FileUtils.set_contents (data + "/applications/test-app.desktop",
+                                "[Desktop Entry]\nType=Application\nName=Test\nExec=true\nActions=new;\n" +
+                                "[Desktop Action new]\nName=New\nExec=true\n");
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
     Test.init (ref args);
 
     Test.add_func ("/broker/refusals", () => {
@@ -130,6 +138,16 @@ int main (string[] args) {
         var third = new_broker (new Requests ());
         third.host_path = (p) => "/etc/hostname";
         assert_cmpstr (third.handle (edit), EQ, "no text editor");
+
+        var launch = "{\"action\":\"launch\",\"id\":\"%s\",\"app_action\":\"%s\"}";
+        assert_cmpstr (new_broker (new Requests ()).handle (launch.printf ("x", "")), EQ, "not allowed to open apps");
+        string[,] cases = { { "none", "", "no such app" }, { "test-app", "fly", "no such action" },
+                            { "test-app.desktop", "", null }, { "test-app", "new", null } };
+        for (int i = 0; i < cases.length[0]; i++) {
+            var allowed = new_broker (new Requests ());
+            allowed.may_launch = true;
+            assert_cmpstr (allowed.handle (launch.printf (cases[i, 0], cases[i, 1])), EQ, cases[i, 2]);
+        }
 
         var plugin = "{\"action\":\"plugin\",\"verb\":\"%s\",\"id\":\"%s\"}";
         assert_cmpstr (new_broker (new Requests ()).handle (plugin.printf ("remove", "them")), EQ,

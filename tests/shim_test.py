@@ -1,0 +1,65 @@
+"""The stand-ins' ways of opening an app, against a broker that only notes what it is asked."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import unittest
+
+SHIM = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shims", "omarchy-shim")
+
+
+class Launching(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.asked = []
+        self.server = socket.socket(socket.AF_UNIX)
+        self.addCleanup(self.server.close)
+        self.server.bind(os.path.join(self.dir, "broker.sock"))
+        self.server.listen()
+        threading.Thread(target=self.serve, daemon=True).start()
+        for name in ("gtk-launch", "gio", "uwsm", "uwsm-app", "omarchy-launch-or-focus"):
+            os.symlink(SHIM, os.path.join(self.dir, name))
+
+    def serve(self):
+        while True:
+            try:
+                connection, _ = self.server.accept()
+            except OSError:
+                return
+            with connection:
+                self.asked.append(json.loads(connection.makefile().readline()))
+                connection.sendall(b'{"ok":true}\n')
+
+    def run_shim(self, *command):
+        environment = dict(os.environ, OCULUS_PLUGIN_BROKER=os.path.join(self.dir, "broker.sock"),
+                           PATH=self.dir + ":" + os.environ["PATH"])
+        return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=20)
+
+    def assert_opens(self, app, action, *command):
+        self.asked.clear()
+        result = self.run_shim(*command)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.asked, [{"action": "launch", "id": app, "app_action": action}])
+
+    def test_every_way_of_opening_an_app(self):
+        self.assert_opens("a.desktop", "", "gtk-launch", "a.desktop")
+        self.assert_opens("a", "", "gtk-launch", "--", "a")
+        self.assert_opens("a", "new", "gtk-launch", "a", "--action", "new")
+        self.assert_opens("a.desktop", "", "uwsm-app", "--", "gtk-launch", "a.desktop")
+        self.assert_opens("a.desktop", "", "uwsm", "app", "--", "a.desktop")
+        self.assert_opens("a.desktop", "", "gio", "launch", "/usr/share/applications/a.desktop")
+        self.assert_opens("a", "", "omarchy-launch-or-focus", "a")
+        self.assert_opens("a", "", "omarchy-launch-or-focus", "pattern", "uwsm-app -- gtk-launch a")
+
+    def test_no_files_are_handed_to_an_app(self):
+        for command in (("gtk-launch", "a", "/etc/passwd"), ("gtk-launch",), ("uwsm-app", "--")):
+            self.assertNotEqual(self.run_shim(*command).returncode, 0, command)
+        self.assertEqual(self.asked, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

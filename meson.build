@@ -67,7 +67,8 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'omarchy-menu-timezone',
                 'omarchy-menu-keybindings', 'hyprctl', 'omarchy-shell', 'omarchy-brightness-display',
                 'omarchy-toggle-nightlight', 'omarchy-powerprofiles-list', 'omarchy-powerprofiles-set',
-                'omarchy-bluetooth-power', 'omarchy-launch-editor', 'omarchy-plugin-update', 'omarchy-plugin-remove']
+                'omarchy-bluetooth-power', 'omarchy-launch-editor', 'omarchy-plugin-update', 'omarchy-plugin-remove', 'gtk-launch', 'gio', 'uwsm', 'uwsm-app',
+                'omarchy-launch-or-focus']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 
@@ -83,6 +84,7 @@ install_data('shims/omarchy-shell', install_dir: prefix / get_option('bindir'), 
 
 install_data('store/omarchy', install_dir: prefix / get_option('bindir'), install_mode: 'rwxr-xr-x')
 test('store', find_program('python3'), args: ['-I', files('tests/store_test.py')])
+test('shims', find_program('python3'), args: ['-I', files('tests/shim_test.py')])
 
 # Omarchy's kit, with the host's shell on top
 # Some plugins name Omarchy's own folder, not OMARCHY_PATH

@@ -70,7 +70,7 @@ namespace PanelPlugins.Scan {
             .add_boolean_value (Regex.match_simple (
                 "omarchy-(brightness-display|toggle-nightlight|powerprofiles-(set|list)|bluetooth-power)\\b", text))
             .set_member_name ("apps")
-            .add_boolean_value (Regex.match_simple ("\\bDesktopEntries\\b", text))
+            .add_boolean_value (Regex.match_simple ("\\bDesktopEntries\\b|\\bgtk-launch\\b|\\bgio launch\\b|\\buwsm(-| )app\\b", text))
             .set_member_name ("folders").begin_array ();
         folders.foreach ((folder) => {
             builder.begin_object ().set_member_name ("path").add_string_value ("~/" + folder)

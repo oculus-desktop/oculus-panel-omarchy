@@ -190,6 +190,8 @@ void main (string[] args) {
             FileUtils.set_contents (file, "run(\"omarchy-toggle-nightlight\"); DesktopEntries.byId(x)");
             var found = Scan.propose (dir);
             assert ("\"controls\" : true" in found && "\"apps\" : true" in found);
+            FileUtils.set_contents (file, "exec([\"uwsm-app\", \"--\", \"gtk-launch\", id])");
+            assert ("\"apps\" : true" in Scan.propose (dir));
             FileUtils.set_contents (file, "Item {}");
             found = Scan.propose (dir);
             assert ("\"controls\" : false" in found && "\"apps\" : false" in found);
