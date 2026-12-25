@@ -13,6 +13,9 @@ QtObject {
   readonly property color sunkenFill: black(dark ? 0.15 : 0.05)
   readonly property color border: black(dark ? 0.3 : 0.2)
 
+  // What reads on a fill of this color: white, but for the light accents
+  function textOn(fill) { return 0.299 * fill.r + 0.587 * fill.g + 0.114 * fill.b > 0.62 ? "#333333" : "#ffffff" }
+
   function black(alpha) { return Qt.rgba(0, 0, 0, alpha) }
   // @highlight_color, which is itself faint in the dark style
   function highlight(alpha) { return Qt.rgba(1, 1, 1, dark ? 0.2 * alpha : alpha) }

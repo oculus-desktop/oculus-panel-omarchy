@@ -12,7 +12,7 @@ Item {
   property real step: 0.05
   property bool integer: false
   property color trackColor: Elementary.sunkenFill
-  property color fillColor: Qt.alpha(bar ? bar.foreground : Commons.Color.foreground, 0.7)
+  property color fillColor: Commons.Color.accent
   property color knobColor: Elementary.raisedFill
   property bool dragging: false
   property real trackHeight: Math.max(6, Math.round(Style.spacing.controlHeight * 0.11))

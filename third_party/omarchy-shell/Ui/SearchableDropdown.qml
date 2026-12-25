@@ -332,7 +332,7 @@ Item {
                 width: resultList.width
                 height: Math.max(root.popupRowHeight, rowContent.implicitHeight + Style.spacing.rowPaddingX)
                 color: index === resultList.currentIndex
-                  ? Style.hoverFillFor(root.foreground, root.accent)
+                  ? Elementary.accent(0.22)
                   : "transparent"
 
                 Column {
@@ -347,7 +347,7 @@ Item {
                   Text {
                     textFormat: Text.PlainText
                     text: root.optionLabel(modelData)
-                    color: index === resultList.currentIndex ? Style.hoverStateColor(root.foreground, root.accent) : root.foreground
+                    color: index === resultList.currentIndex ? root.accent : root.foreground
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body
                     elide: Text.ElideRight

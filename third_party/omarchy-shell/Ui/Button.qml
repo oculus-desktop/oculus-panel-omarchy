@@ -77,9 +77,12 @@ BorderSurface {
   implicitHeight: row.implicitHeight + verticalPadding * 2 + _reservedBorderTop + _reservedBorderBottom
   radius: Elementary.controlRadius
 
-  // As in GTK: a button with a frame stands up, one that is held or chosen is pushed in, the rest are flat
-  readonly property bool _sunken: mouseArea.pressed || selected || active
-  readonly property bool _raised: !_sunken && (bordered || background.a > 0)
+  // A button with a frame stands up, and one that is held is pushed in. A chosen one stands up in the accent color,
+  // as GTK's suggested action does, and the rest are flat
+  readonly property bool _chosen: selected || active
+  readonly property bool _sunken: mouseArea.pressed
+  readonly property bool _raised: !_sunken && (_chosen || bordered || background.a > 0)
+  readonly property color _labelColor: _chosen ? Elementary.textOn(root.accent) : root.foreground
 
   readonly property bool hot: mouseArea.containsMouse || hasCursor
   readonly property bool _showFocusRing: focusable && activeFocus
@@ -124,12 +127,14 @@ BorderSurface {
     : bordered                 ? _normalBorderSpec
     : Border.none()
 
-  color: _sunken ? Elementary.sunkenFill
+  color: _chosen ? (_sunken ? Qt.darker(root.accent, 1.18) : (hot ? Qt.lighter(root.accent, 1.08) : root.accent))
+    : _sunken            ? Elementary.sunkenFill
     : _raised            ? (background.a > 0 ? background : Elementary.raisedFill)
     : hot                ? Style.hoverFillFor(root.foreground, root.accent)
     : background
 
-  borderSpec: _raised || _sunken ? Border.flat(Elementary.border, 1) : Border.none()
+  borderSpec: _chosen ? Border.flat(Qt.darker(root.accent, 1.18), 1)
+    : _raised || _sunken ? Border.flat(Elementary.border, 1) : Border.none()
   opacity: enabled ? 1 : 0.5
 
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
@@ -174,7 +179,7 @@ BorderSurface {
       textFormat: Text.PlainText
       visible: root.iconText !== ""
       text: root.iconText
-      color: root.foreground
+      color: root._labelColor
       font.family: root.fontFamily
       font.pixelSize: root.iconSize
       rotation: root.iconSpinning ? 0 : root.iconRotation
@@ -195,7 +200,7 @@ BorderSurface {
       textFormat: Text.PlainText
       visible: root.text !== ""
       text: root.text
-      color: root.foreground
+      color: root._labelColor
       font.family: root.fontFamily
       font.pixelSize: root.fontSize
       width: Math.max(0, Math.min(implicitWidth, root._labelRoom))
