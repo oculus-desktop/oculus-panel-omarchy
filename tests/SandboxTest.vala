@@ -140,6 +140,64 @@ void main (string[] args) {
         }
     });
 
+    Test.add_func ("/sandbox/apps", () => {
+        var none = arguments (Permissions.load ("/nonexistent"));
+        assert (!has (none, "XDG_DATA_DIRS") && !has_bind (none, "--ro-bind-try", "/var/lib/flatpak"));
+        try {
+            var sandbox = arguments (load ("{\"apps\":true,\"controls\":true}"));
+            assert (has (sandbox, "XDG_DATA_DIRS"));
+            assert (has_bind (sandbox, "--ro-bind-try", "/var/lib/flatpak"));
+            assert (has_bind (sandbox, "--ro-bind-try", "/home/u/.local/share/applications"));
+        } catch (Error e) {
+            Test.fail_printf ("%s", e.message);
+        }
+    });
+
+    // The file behind a path in the sandbox, for the editor
+    Test.add_func ("/sandbox/host-path", () => {
+        try {
+            var root = DirUtils.make_tmp ("paths-XXXXXX");
+            var paths = new Sandbox.Paths () {
+                home = root + "/home", plugin_dir = root + "/home/plugin", state_dir = root + "/state"
+            };
+            foreach (unowned var dir in new string[] { paths.home + "/Documents", paths.plugin_dir, paths.state_dir }) {
+                DirUtils.create_with_parents (dir, 0700);
+            }
+            FileUtils.set_contents (paths.state_dir + "/own", "");
+            FileUtils.set_contents (paths.plugin_dir + "/code", "");
+            FileUtils.set_contents (paths.home + "/Documents/note", "");
+            FileUtils.set_contents (paths.home + "/secret", "");
+            FileUtils.symlink (paths.home + "/secret", paths.state_dir + "/link");
+            var granted = load ("{\"folders\":[{\"path\":\"~/Documents\"}]}");
+
+            assert_cmpstr (Sandbox.host_path (paths, granted, paths.home + "/own"), EQ, paths.state_dir + "/own");
+            assert_cmpstr (Sandbox.host_path (paths, granted, paths.plugin_dir + "/code"), EQ, paths.plugin_dir + "/code");
+            assert_cmpstr (Sandbox.host_path (paths, granted, paths.home + "/Documents/note"), EQ,
+                           paths.home + "/Documents/note");
+            foreach (unowned var path in new string[] { paths.home + "/secret", paths.home + "/link",
+                                                        paths.home + "/../home/secret", "/etc/passwd", "own" }) {
+                assert_null (Sandbox.host_path (paths, granted, path));
+            }
+        } catch (Error e) {
+            Test.fail_printf ("%s", e.message);
+        }
+    });
+
+    Test.add_func ("/scan/controls-and-apps", () => {
+        try {
+            var dir = DirUtils.make_tmp ("scan-XXXXXX");
+            var file = Path.build_filename (dir, "Widget.qml");
+            FileUtils.set_contents (file, "run(\"omarchy-toggle-nightlight\"); DesktopEntries.byId(x)");
+            var found = Scan.propose (dir);
+            assert ("\"controls\" : true" in found && "\"apps\" : true" in found);
+            FileUtils.set_contents (file, "Item {}");
+            found = Scan.propose (dir);
+            assert ("\"controls\" : false" in found && "\"apps\" : false" in found);
+        } catch (Error e) {
+            Test.fail_printf ("%s", e.message);
+        }
+    });
+
     Test.add_func ("/theme/colors", () => {
         assert ("mode = \"dark\"\n" in Theme.colors (true, "#123456"));
         assert ("accent = \"#123456\"\n" in Theme.colors (false, "#123456"));

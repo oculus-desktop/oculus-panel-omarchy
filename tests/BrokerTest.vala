@@ -58,6 +58,11 @@ private string wait_for (string path, string line) {
 }
 
 int main (string[] args) {
+    // No apps but what a test puts there, so that nothing is opened
+    var data = DirUtils.mkdtemp ("/tmp/broker-data-XXXXXX");
+    Environment.set_variable ("XDG_DATA_HOME", data, true);
+    Environment.set_variable ("XDG_DATA_DIRS", data, true);
+    Environment.set_variable ("XDG_CONFIG_HOME", data, true);
     Test.init (ref args);
 
     Test.add_func ("/broker/refusals", () => {
@@ -100,6 +105,37 @@ int main (string[] args) {
 
         var other = new_broker (new Requests ());
         assert_cmpstr (other.handle ("{\"action\":\"terminal\",\"command\":[1]}"), EQ, "not a command");
+    });
+
+    Test.add_func ("/broker/permitted", () => {
+        var broker = new_broker (new Requests ());
+        var path = Path.build_filename (DirUtils.mkdtemp ("/tmp/broker-XXXXXX"), "b.sock");
+        try {
+            broker.start (path);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+
+        var control = "{\"action\":\"control\",\"what\":\"fans\",\"args\":[\"a\"]}";
+        assert_true ("not allowed" in wait_for (path, control));
+        broker.may_control = true;
+        assert_true ("not supported on Oculus" in wait_for (path, control));
+        broker.stop ();
+
+        var edit = "{\"action\":\"edit\",\"path\":\"/x\"}";
+        assert_cmpstr (broker.handle (edit), EQ, "not a file this plugin can see");
+        var other = new_broker (new Requests ());
+        other.host_path = (p) => null;
+        assert_cmpstr (other.handle (edit), EQ, "not a file this plugin can see");
+        var third = new_broker (new Requests ());
+        third.host_path = (p) => "/etc/hostname";
+        assert_cmpstr (third.handle (edit), EQ, "no text editor");
+
+        var plugin = "{\"action\":\"plugin\",\"verb\":\"%s\",\"id\":\"%s\"}";
+        assert_cmpstr (new_broker (new Requests ()).handle (plugin.printf ("remove", "them")), EQ,
+                       "only updating or removing itself");
+        assert_cmpstr (new_broker (new Requests ()).handle (plugin.printf ("add", "me")), EQ,
+                       "only updating or removing itself");
     });
 
     Test.add_func ("/broker/socket", () => {

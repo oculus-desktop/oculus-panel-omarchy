@@ -26,6 +26,10 @@ def broker(request):
     return reply.get("result", "")
 
 
+def control(what, args):
+    return broker({"action": "control", "what": what, "args": args})
+
+
 def notify(args):
     # Options that take a value; the others stand alone
     valued = {"--app-name", "-g", "--glyph", "-u", "--urgency", "-i", "--icon", "-t", "--expire-time", "-r",
@@ -177,6 +181,30 @@ elif name == "omarchy-pkg-present":
     sys.exit(1)  # there is no pacman
 elif name == "omarchy-pkg-missing":
     sys.exit(0)
+elif name == "omarchy-brightness-display":
+    result = control("brightness", args)
+    if not any(arg[:1].isdigit() or arg[:1] in "+-" and arg[1:2].isdigit() for arg in args):
+        print(result)
+elif name == "omarchy-toggle-nightlight":
+    result = control("nightlight", args)
+    if result:
+        print(result)
+elif name == "omarchy-powerprofiles-list":
+    print(control("profiles-list", []))
+elif name == "omarchy-powerprofiles-set":
+    control("profiles-set", args)
+elif name == "omarchy-bluetooth-power":
+    result = control("bluetooth", args)
+    sys.exit(1 if result == "no" else 0)
+elif name == "omarchy-launch-editor":
+    if not args:
+        sys.exit(f"{name}: no file")
+    broker({"action": "edit", "path": os.path.abspath(args[-1])})
+elif name in ("omarchy-plugin-update", "omarchy-plugin-remove"):
+    words = [arg for arg in args if not arg.startswith("-")]
+    if len(words) != 1:
+        sys.exit(f"{name}: one plugin")
+    broker({"action": "plugin", "verb": name.rsplit("-", 1)[1], "id": words[0]})
 elif name == "omarchy-version":
     print(VERSION)
 else:

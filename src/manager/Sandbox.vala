@@ -69,6 +69,19 @@ namespace PanelPlugins.Sandbox {
             var folder = permissions.folders[i];
             bind (args, folder.write ? "--bind-try" : "--ro-bind-try", Path.build_filename (paths.home, folder.path));
         }
+        string[] data_dirs = {};
+        if (permissions.apps) {
+            // The system image's apps are under /usr for every plugin; these are the ones the user added
+            var own = Path.build_filename (paths.home, ".local/share");
+            foreach (unowned var path in new string[] { "/var/lib/flatpak", Path.build_filename (own, "flatpak"),
+                                                        Path.build_filename (own, "applications"),
+                                                        Path.build_filename (own, "icons") }) {
+                bind (args, "--ro-bind-try", path);
+            }
+            data_dirs = { "--setenv", "XDG_DATA_DIRS",
+                          "/var/lib/flatpak/exports/share:%s/flatpak/exports/share:/usr/local/share:/usr/share".printf (own) };
+        }
+
         bind (args, "--ro-bind-try", paths.theme_dir,
               Path.build_filename (paths.home, ".local/state/omarchy/current/theme"));
         if (paths.shell_config != null) {
@@ -84,7 +97,47 @@ namespace PanelPlugins.Sandbox {
             "--setenv", "OMARCHY_PATH", paths.omarchy_path, "--setenv", "LANG", Environment.get_variable ("LANG") ?? "C.UTF-8",
             "--setenv", "OCULUS_PLUGIN_ID", id
         });
+        add (args, data_dirs);
 
         return args;
+    }
+
+    /**
+     * The file behind a path the plugin names: its home is its state folder, apart from the folders it was given.
+     * Null if it is neither, or if a link leads out of what it can see.
+     */
+    public string? host_path (Paths paths, Permissions permissions, string path) {
+        if (!Path.is_absolute (path)) {
+            return null;
+        }
+
+        var within = path;
+        string root = paths.plugin_dir;
+        if (!is_below (path, paths.plugin_dir)) {
+            if (!is_below (path, paths.home)) {
+                return null;
+            }
+            var relative = path.substring (paths.home.length + 1);
+            root = paths.state_dir;
+            within = Path.build_filename (paths.state_dir, relative);
+            for (uint i = 0; i < permissions.folders.length; i++) {
+                var folder = Path.build_filename (paths.home, permissions.folders[i].path);
+                if (path == folder || is_below (path, folder)) {
+                    root = folder;
+                    within = path;
+                }
+            }
+        }
+
+        var real = Posix.realpath (within);
+        var real_root = Posix.realpath (root);
+        if (real == null || real_root == null || (real != real_root && !is_below (real, real_root))) {
+            return null;
+        }
+        return real;
+    }
+
+    private bool is_below (string path, string folder) {
+        return path.has_prefix (folder + "/");
     }
 }

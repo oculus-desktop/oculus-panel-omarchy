@@ -23,6 +23,10 @@ public class PanelPlugins.Permissions : Object {
     /** Read what was copied elsewhere; copying needs no permission */
     public bool clipboard { get; set; }
     public bool full_access { get; set; }
+    /** Change brightness, night light, power mode and Bluetooth */
+    public bool controls { get; set; }
+    /** See which apps are installed, beyond those of the system image */
+    public bool apps { get; set; }
     public GenericArray<Folder> folders = new GenericArray<Folder> ();
     public GenericArray<string> session_bus = new GenericArray<string> ();
     public GenericArray<string> system_bus = new GenericArray<string> ();
@@ -70,6 +74,8 @@ public class PanelPlugins.Permissions : Object {
         windows = get_bool (root, "windows");
         clipboard = get_bool (root, "clipboard");
         full_access = get_bool (root, "full_access");
+        controls = get_bool (root, "controls");
+        apps = get_bool (root, "apps");
 
         foreach (var node in get_array (root, "folders")) {
             if (node.get_node_type () != OBJECT) {

@@ -9,7 +9,8 @@ datadir = prefix / get_option('datadir')
 shell_dir = datadir / 'oculus-panel-omarchy' / 'shell'
 
 wingpanel_dep = dependency('wingpanel-9')
-gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-glib-1.0'), meson.get_compiler('vala').find_library('posix')]
+gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-glib-1.0'), meson.get_compiler('vala').find_library('posix'),
+            meson.get_compiler('c').find_library('m')]
 
 # The launcher that puts a host behind a Wayland security context
 scanner = find_program('wayland-scanner')
@@ -35,7 +36,7 @@ constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
                        'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
 service_sources = files('src/manager/Main.vala', 'src/manager/Application.vala', 'src/manager/Host.vala',
-                        'src/manager/Broker.vala')
+                        'src/manager/Broker.vala', 'src/manager/Controls.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -64,7 +65,9 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-launch-browser', 'omarchy-launch-webapp', 'xdg-open', 'omarchy-cmd-present',
                 'omarchy-cmd-missing', 'omarchy-pkg-present', 'omarchy-pkg-missing', 'omarchy-version',
                 'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'omarchy-menu-timezone',
-                'omarchy-menu-keybindings', 'hyprctl', 'omarchy-shell']
+                'omarchy-menu-keybindings', 'hyprctl', 'omarchy-shell', 'omarchy-brightness-display',
+                'omarchy-toggle-nightlight', 'omarchy-powerprofiles-list', 'omarchy-powerprofiles-set',
+                'omarchy-bluetooth-power', 'omarchy-launch-editor', 'omarchy-plugin-update', 'omarchy-plugin-remove']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 
@@ -123,12 +126,21 @@ test('service', executable('test-service', files('tests/ServiceTest.vala'), depe
 
 test(
     'broker',
-    executable('test-broker', config_sources, files('src/manager/Host.vala', 'src/manager/Broker.vala', 'tests/BrokerTest.vala'),
+    executable('test-broker', config_sources, files('src/manager/Host.vala', 'src/manager/Broker.vala', 'src/manager/Controls.vala', 'tests/BrokerTest.vala'),
                configure_file(input: 'tests/Constants.vala.in', output: 'BrokerConstants.vala', configuration: test_constants),
                dependencies: gio_deps)
 )
 
 subdir('tests/host')
+
+gnome = import('gnome')
+test_schemas = gnome.compile_schemas(build_by_default: true, depend_files: files(
+    'tests/schemas/org.gnome.settings-daemon.plugins.color.gschema.xml'))
+test('controls',
+     executable('test-controls', files('src/manager/Controls.vala', 'tests/ControlsTest.vala'),
+                dependencies: gio_deps),
+     env: {'GSETTINGS_SCHEMA_DIR': meson.current_build_dir(), 'GSETTINGS_BACKEND': 'memory'},
+     depends: test_schemas)
 
 wingpanel_test_deps = [dependency('gtk4'), dependency('graphene-gobject-1.0'), wingpanel_dep, dependency('gmodule-2.0'),
                        dependency('gio-2.0'), meson.get_compiler('c').find_library('m')]

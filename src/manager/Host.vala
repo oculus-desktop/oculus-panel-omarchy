@@ -153,6 +153,8 @@ public class PanelPlugins.Host : Object {
         service.start ();
 
         broker = new Broker (widget.id, terminal_command, shell_request, call_target);
+        broker.may_control = unconfined || permissions.controls;
+        broker.host_path = host_path;
         broker.start (Path.build_filename (dir, "broker.sock"));
 
         if (!unconfined && permissions.windows) {
@@ -251,6 +253,10 @@ public class PanelPlugins.Host : Object {
             throw new IOError.FAILED ("The D-Bus proxy did not start");
         }
         return proxy;
+    }
+
+    private string? host_path (string path) {
+        return unconfined ? path : Sandbox.host_path (paths, permissions, path);
     }
 
     // The same sandbox as the host's, without its sockets: the terminal window is outside, the command is inside

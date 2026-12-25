@@ -13,6 +13,11 @@ public class PanelPlugins.Broker : Object {
     private uint connections = 0;
 
     public string id { get; construct; }
+    /** Allowed to change brightness, night light, power mode and Bluetooth */
+    public bool may_control { get; set; }
+    /** The file on the computer behind a path in the sandbox, or null if the plugin cannot see it */
+    public delegate string? HostPath (string path);
+    public HostPath? host_path { private get; owned set; }
     /** The command line that runs argv in a terminal, in the plugin's sandbox */
     public delegate string[] TerminalCommand (string[] argv);
 
@@ -75,8 +80,11 @@ public class PanelPlugins.Broker : Object {
             string? error = null;
             string? result = null;
             var request = parse ((string) buffer);
-            if (request != null && get_string (request, "action") == "ipc") {
+            var action = request != null ? get_string (request, "action") : "";
+            if (action == "ipc") {
                 yield call_target (request, out error, out result);
+            } else if (action == "control") {
+                yield control (request, out error, out result);
             } else {
                 error = handle ((string) buffer);
             }
@@ -109,16 +117,38 @@ public class PanelPlugins.Broker : Object {
         return root != null && root.get_node_type () == OBJECT ? root.dup_object () : null;
     }
 
-    private async void call_target (Json.Object request, out string? error, out string? result) {
-        string[] arguments = {};
-        var given = request.get_member ("args");
-        if (given != null && given.get_node_type () == ARRAY) {
-            foreach (var node in given.get_array ().get_elements ()) {
-                if (node.get_value_type () == typeof (string)) {
-                    arguments += node.get_string ();
+    private async void control (Json.Object request, out string? error, out string? result) {
+        error = null;
+        result = null;
+        if (!may_control) {
+            error = "not allowed to change the computer's settings";
+            return;
+        }
+
+        var what = get_string (request, "what");
+        var arguments = get_strings (request, "args");
+        try {
+            result = yield Controls.run (what, arguments);
+        } catch (Error e) {
+            error = e.message;
+        }
+    }
+
+    private static string[] get_strings (Json.Object object, string member) {
+        string[] found = {};
+        var node = object.has_member (member) ? object.get_member (member) : null;
+        if (node != null && node.get_node_type () == ARRAY) {
+            foreach (var item in node.get_array ().get_elements ()) {
+                if (item.get_value_type () == typeof (string)) {
+                    found += item.get_string ();
                 }
             }
         }
+        return found;
+    }
+
+    private async void call_target (Json.Object request, out string? error, out string? result) {
+        var arguments = get_strings (request, "args");
 
         string? failed = null;
         string? value = null;
@@ -172,7 +202,8 @@ public class PanelPlugins.Broker : Object {
                    "no panel";
         }
 
-        if (action != "notify" && action != "open-url" && action != "terminal") {
+        if (action != "notify" && action != "open-url" && action != "terminal" && action != "edit" &&
+            action != "plugin") {
             return "unknown action";
         }
 
@@ -196,6 +227,29 @@ public class PanelPlugins.Broker : Object {
                         return "not a web or mail address";
                     }
                     AppInfo.launch_default_for_uri (url, null);
+                    return null;
+
+                case "edit":
+                    var path = host_path == null ? null : host_path (get_string (request, "path"));
+                    if (path == null) {
+                        return "not a file this plugin can see";
+                    }
+                    var editor = AppInfo.get_default_for_type ("text/plain", false);
+                    if (editor == null) {
+                        return "no text editor";
+                    }
+                    var files = new List<File> ();
+                    files.append (File.new_for_path (path));
+                    editor.launch (files, null);
+                    return null;
+
+                case "plugin":
+                    // Its own self only, through the same command Software uses, which holds back wider permissions
+                    var verb = get_string (request, "verb");
+                    if (get_string (request, "id") != id || (verb != "update" && verb != "remove")) {
+                        return "only updating or removing itself";
+                    }
+                    new Subprocess (NONE, "omarchy", "plugin", verb, id);
                     return null;
 
                 default:

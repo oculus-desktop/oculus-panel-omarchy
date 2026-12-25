@@ -66,6 +66,11 @@ namespace PanelPlugins.Scan {
             .set_member_name ("clipboard")
             // Setting Quickshell.clipboardText is copying, which needs nothing
             .add_boolean_value (Regex.match_simple ("\\bwl-paste\\b|\\bcliphist\\b|clipboardText\\b(?!\\s*=[^=])", text))
+            .set_member_name ("controls")
+            .add_boolean_value (Regex.match_simple (
+                "omarchy-(brightness-display|toggle-nightlight|powerprofiles-(set|list)|bluetooth-power)\\b", text))
+            .set_member_name ("apps")
+            .add_boolean_value (Regex.match_simple ("\\bDesktopEntries\\b", text))
             .set_member_name ("folders").begin_array ();
         folders.foreach ((folder) => {
             builder.begin_object ().set_member_name ("path").add_string_value ("~/" + folder)

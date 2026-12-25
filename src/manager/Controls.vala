@@ -1,0 +1,194 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * What Omarchy's commands change on the desktop, done with Oculus's own services for a plugin allowed to: screen
+ * brightness (gala), night light (the settings daemon), power mode (UPower) and Bluetooth (BlueZ).
+ */
+namespace PanelPlugins.Controls {
+    private const string GALA = "com.oculusdesktop.gala.BrightnessManager";
+    private const string GALA_PATH = "/com/oculusdesktop/gala/BrightnessManager";
+    private const string PROFILES = "org.freedesktop.UPower.PowerProfiles";
+    private const string PROFILES_PATH = "/org/freedesktop/UPower/PowerProfiles";
+    private const string COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color";
+
+    /** The answer the command prints. `what` is the command and `arguments` its words. */
+    public async string run (string what, string[] arguments) throws Error {
+        switch (what) {
+            case "brightness":
+                return yield brightness (arguments);
+            case "nightlight":
+                return nightlight (arguments);
+            case "profiles-list":
+                return yield profiles_list ();
+            case "profiles-set":
+                return yield profiles_set (arguments);
+            case "bluetooth":
+                return yield bluetooth (arguments);
+            default:
+                throw new IOError.NOT_SUPPORTED ("not supported on Oculus");
+        }
+    }
+
+    private async Variant call (BusType type, string name, string path, string iface, string method,
+                                Variant? parameters = null) throws Error {
+        var bus = yield Bus.get (type);
+        return yield bus.call (name, path, iface, method, parameters, null, NONE, 5000);
+    }
+
+    /** The new brightness of a display after "40%", "+5%" or "5%-"; -1 if it is none of these */
+    public int next_brightness (int current, string value) {
+        var text = value.replace ("%", "");
+        var sign = 0;
+        if (text.has_prefix ("+") || text.has_suffix ("+")) {
+            sign = 1;
+        } else if (text.has_prefix ("-") || text.has_suffix ("-")) {
+            sign = -1;
+        }
+
+        uint number;
+        if (!uint.try_parse (text.replace ("+", "").replace ("-", ""), out number) || number > 100) {
+            return -1;
+        }
+
+        // Never all the way dark
+        return (sign == 0 ? (int) number : current + sign * (int) number).clamp (1, 100);
+    }
+
+    /* Omarchy's words: [--no-osd] [--monitor NAME] [value] */
+    private async string brightness (string[] arguments) throws Error {
+        string? monitor = null;
+        string? value = null;
+        for (int i = 0; i < arguments.length; i++) {
+            if (arguments[i] == "--monitor" && i + 1 < arguments.length) {
+                monitor = arguments[++i];
+            } else if (!arguments[i].has_prefix ("--")) {
+                value = arguments[i];
+            }
+        }
+
+        // A display gala does not know by this name is taken to mean all of them
+        var index = -1;
+        var count = (yield call (SESSION, GALA, GALA_PATH, GALA, "GetNMonitors")).get_child_value (0).get_int32 ();
+        if (count == 0) {
+            throw new IOError.NOT_SUPPORTED ("no display here has a brightness to set");
+        }
+        for (int i = 0; monitor != null && i < count; i++) {
+            var name = yield call (SESSION, GALA, GALA_PATH, GALA, "GetMonitorName", new Variant ("(i)", i));
+            if (name.get_child_value (0).get_string () == monitor) {
+                index = i;
+            }
+        }
+
+        var reply = index < 0 ? yield call (SESSION, GALA, GALA_PATH, GALA, "GetGlobalBrightness") :
+                    yield call (SESSION, GALA, GALA_PATH, GALA, "GetMonitorBrightness", new Variant ("(i)", index));
+        var current = (int) Math.round (reply.get_child_value (0).get_double () * 100);
+        if (value == null) {
+            return current.to_string ();
+        }
+
+        var next = next_brightness (current, value);
+        if (next < 0) {
+            throw new IOError.NOT_SUPPORTED ("only a percentage");
+        }
+        if (index < 0) {
+            yield call (SESSION, GALA, GALA_PATH, GALA, "SetGlobalBrightness", new Variant ("(d)", next / 100.0));
+        } else {
+            yield call (SESSION, GALA, GALA_PATH, GALA, "SetMonitorBrightness", new Variant ("(id)", index, next / 100.0));
+        }
+        return next.to_string ();
+    }
+
+    private string nightlight (string[] arguments) throws Error {
+        var source = SettingsSchemaSource.get_default ();
+        if (source == null || source.lookup (COLOR_SCHEMA, true) == null) {
+            throw new IOError.NOT_SUPPORTED ("there is no night light here");
+        }
+
+        var settings = new Settings (COLOR_SCHEMA);
+        if ("--status" in arguments) {
+            return "{\"enabled\":%s,\"temperature\":%u}".printf (
+                settings.get_boolean ("night-light-enabled").to_string (), settings.get_uint ("night-light-temperature"));
+        }
+        settings.set_boolean ("night-light-enabled", !settings.get_boolean ("night-light-enabled"));
+        Settings.sync ();
+        return "";
+    }
+
+    private async Variant property (string name, string path, string iface, string member) throws Error {
+        var reply = yield call (SYSTEM, name, path, "org.freedesktop.DBus.Properties", "Get",
+                                new Variant ("(ss)", iface, member));
+        return reply.get_child_value (0).get_variant ();
+    }
+
+    private async string[] profiles () throws Error {
+        var all = yield property (PROFILES, PROFILES_PATH, PROFILES, "Profiles");
+        string[] names = {};
+        for (size_t i = 0; i < all.n_children (); i++) {
+            var name = all.get_child_value (i).lookup_value ("Profile", VariantType.STRING);
+            if (name != null) {
+                names += name.get_string ();
+            }
+        }
+        return names;
+    }
+
+    private async string profiles_list () throws Error {
+        return string.joinv ("\n", yield profiles ());
+    }
+
+    /* "[ac|battery|autodetect] PROFILE": Omarchy remembers one for each source; here only the current one is set */
+    private async string profiles_set (string[] arguments) throws Error {
+        if (arguments.length == 0 || !(arguments[arguments.length - 1] in yield profiles ())) {
+            throw new IOError.INVALID_ARGUMENT ("no such power mode");
+        }
+
+        if (arguments[0] == "ac" || arguments[0] == "battery") {
+            var on_battery = yield property ("org.freedesktop.UPower", "/org/freedesktop/UPower",
+                                             "org.freedesktop.UPower", "OnBattery");
+            if (on_battery.get_boolean () != (arguments[0] == "battery")) {
+                throw new IOError.NOT_SUPPORTED ("only the power source in use can be set");
+            }
+        }
+
+        yield call (SYSTEM, PROFILES, PROFILES_PATH, "org.freedesktop.DBus.Properties", "Set",
+                    new Variant ("(ssv)", PROFILES, "ActiveProfile", new Variant.string (arguments[arguments.length - 1])));
+        return "";
+    }
+
+    /* "on", "off" or "is-on", for every adapter */
+    private async string bluetooth (string[] arguments) throws Error {
+        var verb = arguments.length == 1 ? arguments[0] : "";
+        if (verb != "on" && verb != "off" && verb != "is-on") {
+            throw new IOError.INVALID_ARGUMENT ("on, off or is-on");
+        }
+
+        var objects = (yield call (SYSTEM, "org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+                                   "GetManagedObjects")).get_child_value (0);
+        var on = false;
+        var found = false;
+        for (size_t i = 0; i < objects.n_children (); i++) {
+            var object = objects.get_child_value (i);
+            var adapter = object.get_child_value (1).lookup_value ("org.bluez.Adapter1", null);
+            if (adapter == null) {
+                continue;
+            }
+
+            found = true;
+            if (verb == "is-on") {
+                var powered = adapter.lookup_value ("Powered", VariantType.BOOLEAN);
+                on = on || (powered != null && powered.get_boolean ());
+            } else {
+                yield call (SYSTEM, "org.bluez", object.get_child_value (0).get_string (),
+                            "org.freedesktop.DBus.Properties", "Set",
+                            new Variant ("(ssv)", "org.bluez.Adapter1", "Powered", new Variant.boolean (verb == "on")));
+            }
+        }
+
+        if (!found) {
+            throw new IOError.NOT_SUPPORTED ("there is no Bluetooth here");
+        }
+        return verb == "is-on" ? (on ? "yes" : "no") : "";
+    }
+}
