@@ -79,8 +79,10 @@ selected-background = "accent"
 selected-background-alpha = 0.18
 
 [tooltip]
-border = "foreground"
-border-alpha = 0.18
+background = "#1a1a1a"
+background-alpha = 0.9
+text = "#ffffff"
+border-alpha = 0
 
 [controls]
 normal-border-alpha = 0.18
