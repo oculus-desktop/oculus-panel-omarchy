@@ -32,14 +32,22 @@ namespace PanelPlugins.Scan {
             }
         }
 
+        // A path only mentioned in a comment is not a folder the plugin uses
+        var uncommented = new StringBuilder ();
+        foreach (unowned var line in text.split ("\n")) {
+            var start = line.chug ();
+            if (!start.has_prefix ("//") && !start.has_prefix ("#") && !start.has_prefix ("*")) {
+                uncommented.append (line).append_c ('\n');
+            }
+        }
+
         var folders = new GenericSet<string> (str_hash, str_equal);
         try {
             MatchInfo match;
-            var regex = new Regex ("(?:~|\\$HOME|\\$\\{HOME\\}|env\\([\"']HOME[\"']\\)\\s*\\+\\s*[\"'])/(\\.?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?)");
-            for (regex.match (text, 0, out match); match.matches (); match.next ()) {
-                var folder = match.fetch (1);
-                // Its own settings and folder are there anyway
-                if (folder != ".config/omarchy" && folder != ".config" && folder != ".local" && folder != ".cache") {
+            var regex = new Regex ("(?:~|\\$HOME|\\$\\{HOME\\}|env\\([\"']HOME[\"']\\)\\s*\\+\\s*[\"'])/(\\.?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+){0,2})");
+            for (regex.match (uncommented.str, 0, out match); match.matches (); match.next ()) {
+                var folder = proposed_folder (match.fetch (1));
+                if (folder != null) {
                     folders.add (folder);
                 }
             }
@@ -67,6 +75,25 @@ namespace PanelPlugins.Scan {
         builder.end_array ().end_object ();
 
         return Json.to_string (builder.get_root (), true);
+    }
+
+    // One program's own folder, such as ".config/nvim" or ".local/share/mise", and never the folders that hold them all
+    private string? proposed_folder (string path) {
+        var relative = Permissions.relative_folder ("~/" + path);
+        if (relative == null) {
+            return null;
+        }
+
+        var parts = relative.split ("/");
+        var depth = parts[0] == ".local" ? 3 : 2;
+        if (parts.length > depth) {
+            relative = string.joinv ("/", parts[0:depth]);
+        }
+
+        // Its own settings and folder are there anyway
+        var too_wide = relative == ".config" || relative == ".local" || relative == ".cache" ||
+                       relative == ".local/share" || relative == ".local/state" || relative == ".config/omarchy";
+        return too_wide || Permissions.is_private (relative) ? null : relative;
     }
 
     private void collect (File dir, StringBuilder code, ref int files) {

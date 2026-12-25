@@ -49,6 +49,30 @@ void main (string[] args) {
         assert (!has (sandbox, "--new-session")); // added for the host only
     });
 
+    Test.add_func ("/sandbox/private-folders", () => {
+        foreach (unowned var folder in new string[] { ".ssh", ".ssh/id_rsa", ".local/share", ".local/state", ".config", ".local",
+                                                      ".local/share/keyrings", ".local/state/omarchy/current", ".var/app" }) {
+            assert (Permissions.is_private (folder));
+        }
+        assert (!Permissions.is_private (".local/share/mise"));
+        assert (!Permissions.is_private (".config/hypr"));
+        assert (!Permissions.is_private ("Downloads"));
+    });
+
+    Test.add_func ("/sandbox/scan-folders", () => {
+        try {
+            var dir = DirUtils.make_tmp ("scan-XXXXXX");
+            FileUtils.set_contents (Path.build_filename (dir, "Widget.qml"),
+                "// reads ~/.ssh/id_rsa\n# ~/Secret\nrun(\"cat ~/.local/share/mise/x ~/.local/share ~/.ssh/key ~/Downloads\")\n");
+            var found = Scan.propose (dir);
+            assert ("~/.local/share/mise\"" in found);
+            assert ("~/Downloads\"" in found);
+            assert (!("ssh" in found) && !("Secret" in found));
+        } catch (Error e) {
+            Test.fail_printf ("%s", e.message);
+        }
+    });
+
     Test.add_func ("/sandbox/folders", () => {
         assert (Permissions.relative_folder ("~/a/./b/") == "a/b");
         assert (Permissions.relative_folder ("~/") == null);
@@ -91,7 +115,7 @@ void main (string[] args) {
         try {
             var dir = DirUtils.make_tmp ("scan-XXXXXX");
             FileUtils.set_contents (Path.build_filename (dir, "Widget.qml"),
-                                    "import Quickshell.Bluetooth\n// curl ~/.claude/x\n");
+                                    "import Quickshell.Bluetooth\nrun(\"curl ~/.claude/x\")\n");
             var found = Scan.propose (dir);
             assert ("org.bluez" in found && "~/.claude/x" in found);
             var parser = new Json.Parser ();

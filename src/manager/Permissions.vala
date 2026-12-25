@@ -32,8 +32,17 @@ public class PanelPlugins.Permissions : Object {
         "io.elementary", "org.freedesktop.impl.portal", "org.freedesktop.PolicyKit1", "org.freedesktop.secrets"
     };
 
+    // Keys, passwords, browser and app data, and the plugins' own settings: never given to a plugin, nor any folder that
+    // holds one of them. A plugin that must have these needs full access, which the user chooses by name.
+    private const string[] PRIVATE = {
+        ".ssh", ".gnupg", ".password-store", ".aws", ".azure", ".kube", ".docker", ".netrc", ".git-credentials",
+        ".config/gh", ".config/gcloud", ".config/oculus-desktop", ".config/google-chrome", ".config/chromium",
+        ".config/BraveSoftware", ".mozilla", ".thunderbird", ".var", ".local/share/keyrings", ".local/share/kwalletd",
+        ".local/state/oculus-panel-plugins", ".local/state/omarchy"
+    };
+
     // Folders that hold what runs, or what decides what may run: never writable by a plugin
-    private const string[] PROTECTED = { ".config/oculus-desktop", ".config/omarchy", ".local/state/oculus-panel-plugins" };
+    private const string[] PROTECTED = { ".config/omarchy" };
 
     public static Permissions load (string path) {
         var permissions = new Permissions ();
@@ -72,7 +81,7 @@ public class PanelPlugins.Permissions : Object {
 
             var relative = relative_folder (path.get_string ());
             var write = get_bool (object, "write");
-            if (relative != null && (!write || may_write (relative))) {
+            if (relative != null && !is_private (relative) && (!write || may_write (relative))) {
                 folders.add (new Folder (relative, write));
             } else {
                 warning ("Not allowing the folder %s", path.get_string ());
@@ -124,7 +133,22 @@ public class PanelPlugins.Permissions : Object {
         return parts.length == 0 ? null : string.joinv ("/", parts);
     }
 
+    public static bool is_private (string relative) {
+        foreach (unowned var dir in PRIVATE) {
+            if (relative == dir || relative.has_prefix (dir + "/") || dir.has_prefix (relative + "/")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static bool may_write (string relative) {
+        if (is_private (relative)) {
+            return false;
+        }
+
+
         // Dot folders configure the session; of them only a plugin's own corner of cache and data may be written
         if (relative.has_prefix (".") && !relative.has_prefix (".cache/") && !relative.has_prefix (".local/share/")) {
             return false;

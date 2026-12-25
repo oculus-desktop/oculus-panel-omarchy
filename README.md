@@ -8,6 +8,9 @@ takes a marketplace id (installed at the commit the marketplace verified, else v
 `update` takes the newest commit, as Omarchy does, and holds one that asks for more than before until `--approve`.
 Accounts a parent supervises cannot add or update plugins.
 
+Some places are never granted: keys and passwords, browser and app data, and any folder that holds them, such as
+`~/.config` or `~/.local/share`. Only full access reaches them.
+
 ## Look
 Plugins use Omarchy's kit, which the host themes: the desktop's light or dark style and accent color, Inter, popover
 corners and borders. A plugin that hard-codes its own colors or font keeps them.
