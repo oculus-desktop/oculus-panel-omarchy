@@ -30,6 +30,12 @@ ShellRoot {
     id: shellApi
     property var service: null
     function serviceFor(id) { return id === root.pluginId ? service : null }
+    // Its own entry only, whatever name it asks under
+    function updateEntryInline(id, settings) {
+      if (!settings || typeof settings !== "object") return false
+      root.send({ type: "settings", settings: settings })
+      return true
+    }
     function summon(id, payload) { return id === "omarchy.menu" ? root.menu("summon", payload) : id === root.pluginId && root.open(payload) }
     function hide(id) { return id === root.pluginId && root.hide() }
     function toggle(id, payload) { return id === "omarchy.menu" ? root.menu("toggle", payload) : id === root.pluginId && root.toggle(payload) }
@@ -68,6 +74,8 @@ ShellRoot {
     }
     _releasePopout: owner => { if (activePopout === owner) activePopout = null }
     _moduleWidgets: id => root.widget ? [root.widget] : []
+    _showTooltip: (target, text) => tooltip.show(target, text)
+    _hideTooltip: target => tooltip.hide(target)
     _run: command => Quickshell.execDetached(["sh", "-c", command])
   }
 
@@ -80,7 +88,30 @@ ShellRoot {
   function sendState() {
     send({ type: "width", width: widget ? Math.ceil(widget.implicitWidth) : 0 })
     send({ type: "popup", open: popupOpen })
+    sentTargets = ""
+    sendTargets()
   }
+
+  // Which omarchy-shell targets to send this way
+  property string sentTargets: ""
+  function sendTargets() {
+    var names = ipc.targets()
+    if (!link.connected || JSON.stringify(names) === sentTargets) return
+    sentTargets = JSON.stringify(names)
+    send({ type: "targets", targets: names })
+  }
+
+  PanelIpc { id: ipc }
+
+  Timer {
+    interval: 2000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.sendTargets()
+  }
+
+  Tooltip { id: tooltip }
 
   // Omarchy's menu is not a plugin here; the stand-in command takes the request to the manager
   function menu(method, payload) {
@@ -108,7 +139,10 @@ ShellRoot {
     var message
     try { message = JSON.parse(line) } catch (e) { return }
 
-    if (message.type === "slot") {
+    if (message.type === "ipc") {
+      var result = ipc.call(message.target, message.function, message.args)
+      send({ type: "ipc-result", seq: message.seq, ok: result.ok, value: String(result.value) })
+    } else if (message.type === "slot") {
       slot = message
     } else if (message.type === "close") {
       if (widget && widget.close) widget.close()

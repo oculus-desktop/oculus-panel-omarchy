@@ -106,6 +106,107 @@ namespace PanelPlugins.Config {
                            Json.to_string (node, false));
     }
 
+    /**
+     * Keeps a plugin's new settings in its own entry of shell.json, where Omarchy keeps them. It changes no other
+     * entry and adds none. False if there is nothing to change.
+     */
+    public bool save_settings (string config_dir, string id, Json.Object settings) throws Error {
+        var path = Path.build_filename (config_dir, "shell.json");
+        var parser = new Json.Parser ();
+        parser.load_from_file (path);
+        var root = parser.get_root ();
+        if (root == null || root.get_node_type () != OBJECT) {
+            return false;
+        }
+
+        var changed = false;
+        var layout = get_object (get_object (root.get_object (), "bar"), "layout");
+        foreach (unowned var section in SECTIONS) {
+            changed = replace_entry (layout, section, id, settings) || changed;
+        }
+        changed = replace_entry (root.get_object (), "plugins", id, settings) || changed;
+
+        if (changed) {
+            var generator = new Json.Generator () { root = root, pretty = true, indent = 2 };
+            FileUtils.set_contents (path, generator.to_data (null) + "\n");
+        }
+        return changed;
+    }
+
+    private bool replace_entry (Json.Object? parent, string name, string id, Json.Object settings) {
+        var node = parent == null ? null : parent.get_member (name);
+        if (node == null || node.get_node_type () != ARRAY) {
+            return false;
+        }
+
+        var array = new Json.Array ();
+        var changed = false;
+        foreach (var entry in node.get_array ().get_elements ()) {
+            if (entry_id (entry) != id) {
+                array.add_element (entry.copy ());
+                continue;
+            }
+
+            var next = new Json.Object ();
+            next.set_string_member ("id", id);
+            settings.foreach_member ((o, key, value) => {
+                if (key != "id") {
+                    next.set_member (key, value.copy ());
+                }
+            });
+            var replacement = new Json.Node (OBJECT);
+            replacement.set_object (next);
+            changed = changed || !replacement.equal (entry);
+            array.add_element (replacement);
+        }
+
+        if (changed) {
+            parent.set_array_member (name, array);
+        }
+        return changed;
+    }
+
+    private string? entry_id (Json.Node entry) {
+        if (entry.get_node_type () == OBJECT) {
+            return get_string (entry.get_object (), "id");
+        }
+        return entry.get_value_type () == typeof (string) ? entry.get_string () : null;
+    }
+
+    /** shell.json as a plugin may read it: its own entries and nothing of the others */
+    public string own_shell_json (string config_dir, string id) {
+        var root = parse (Path.build_filename (config_dir, "shell.json"));
+        var layout = get_object (get_object (root, "bar"), "layout");
+        var own_layout = new Json.Object ();
+        foreach (unowned var section in SECTIONS) {
+            own_layout.set_array_member (section, own_entries (layout, section, id));
+        }
+
+        var bar = new Json.Object ();
+        bar.set_object_member ("layout", own_layout);
+        var own = new Json.Object ();
+        own.set_int_member ("version", 1);
+        own.set_object_member ("bar", bar);
+        own.set_array_member ("plugins", own_entries (root, "plugins", id));
+
+        var node = new Json.Node (OBJECT);
+        node.set_object (own);
+        return Json.to_string (node, true);
+    }
+
+    private Json.Array own_entries (Json.Object? parent, string name, string id) {
+        var found = new Json.Array ();
+        var node = parent == null ? null : parent.get_member (name);
+        if (node != null && node.get_node_type () == ARRAY) {
+            foreach (var entry in node.get_array ().get_elements ()) {
+                if (entry_id (entry) == id) {
+                    found.add_element (entry.copy ());
+                }
+            }
+        }
+        return found;
+    }
+
     public bool is_valid_id (string id) {
         return Regex.match_simple ("^[A-Za-z0-9][A-Za-z0-9._-]*$", id) && !id.contains ("..");
     }

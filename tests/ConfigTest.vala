@@ -77,5 +77,28 @@ void main (string[] args) {
         }
     });
 
+    Test.add_func ("/config/save-settings", () => {
+        try {
+            var dir = DirUtils.make_tmp ("config-XXXXXX");
+            var path = Path.build_filename (dir, "shell.json");
+            FileUtils.set_contents (path, """{"version":1,"bar":{"layout":{"right":["other",{"id":"a","mode":"x"}]}},"plugins":[{"id":"b","secret":"y"}]}""");
+
+            var settings = new Json.Object ();
+            settings.set_string_member ("mode", "z");
+            settings.set_string_member ("id", "other");
+            assert (PanelPlugins.Config.save_settings (dir, "a", settings));
+            assert (!PanelPlugins.Config.save_settings (dir, "a", settings));
+            assert (!PanelPlugins.Config.save_settings (dir, "absent", settings));
+
+            var own = PanelPlugins.Config.own_shell_json (dir, "a");
+            assert ("\"z\"" in own && !("secret" in own) && !("other" in own));
+            string whole;
+            FileUtils.get_contents (path, out whole);
+            assert ("secret" in whole && "\"other\"" in whole && !("\"x\"" in whole));
+        } catch (Error e) {
+            assert_not_reached ();
+        }
+    });
+
     Test.run ();
 }

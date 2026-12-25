@@ -4,12 +4,94 @@
 
 /** The process that draws one widget, and the socket it talks over: one JSON object per line. */
 public class PanelPlugins.Host : Object {
-    public Widget widget { get; construct; }
+    public Widget widget { get; construct set; }
     public uint width { get; private set; default = 0; }
     public signal void popup_changed (bool open);
+    /** The plugin asked to keep these as its settings */
+    public signal void settings_saved (Json.Object settings);
+
+    /** The answer to an omarchy-shell call: the function's return value, or why it was not called */
+    public delegate void IpcReply (bool ok, string value);
+    [Compact]
+    private class IpcCall {
+        public IpcReply reply;
+    }
+
+    private const uint IPC_TIMEOUT_SECONDS = 5;
+    private const uint MAX_CALLS = 16;
+    private HashTable<uint, IpcCall> calls = new HashTable<uint, IpcCall> (direct_hash, direct_equal);
+    private uint last_call = 0;
+    private string[] targets = {};
+    private Json.Object? unsaved = null;
+    private uint save_id = 0;
+
+    public bool has_target (string target) {
+        return target in targets;
+    }
+
+    /** Calls a function of one of the plugin's IpcHandlers */
+    public void call_target (string target, string function, string[] arguments, owned IpcReply reply) {
+        if (connection == null || calls.size () >= MAX_CALLS) {
+            reply (false, "not running");
+            return;
+        }
+
+        var seq = ++last_call;
+        var builder = new Json.Builder ();
+        builder.begin_object ()
+            .set_member_name ("type").add_string_value ("ipc")
+            .set_member_name ("seq").add_int_value (seq)
+            .set_member_name ("target").add_string_value (target)
+            .set_member_name ("function").add_string_value (function)
+            .set_member_name ("args").begin_array ();
+        foreach (unowned var argument in arguments) {
+            builder.add_string_value (argument);
+        }
+        builder.end_array ().end_object ();
+
+        var call = new IpcCall ();
+        call.reply = (owned) reply;
+        calls[seq] = (owned) call;
+        Timeout.add_seconds_once (IPC_TIMEOUT_SECONDS, () => answer (seq, false, "no answer"));
+        send (Json.to_string (builder.get_root (), false));
+    }
+
+    private void answer (uint seq, bool ok, string value) {
+        unowned var call = calls[seq];
+        if (call != null) {
+            call.reply (ok, value);
+            calls.remove (seq);
+        }
+    }
+
+    // A plugin may save on every step of a slider; the file is written once it settles
+    private void save_later (Json.Object settings) {
+        unsaved = settings;
+        if (save_id == 0) {
+            save_id = Timeout.add_once (300, () => {
+                save_id = 0;
+                settings_saved (unsaved);
+            });
+        }
+    }
+
+    /** Writes the copy of shell.json that the sandbox shows, in place, so that the plugin sees it change */
+    public void write_shell_config (string config_dir) {
+        if (shell_config == null) {
+            return;
+        }
+
+        var stream = FileStream.open (shell_config, "w");
+        if (stream == null) {
+            warning ("Cannot write %s", shell_config);
+            return;
+        }
+        stream.puts (Config.own_shell_json (config_dir, widget.id));
+    }
+    private string? shell_config;
 
     private const uint MAX_WIDTH = 2000;
-    private const uint MAX_MESSAGE = 4096;
+    private const uint MAX_MESSAGE = 64 * 1024;
     private const int MAX_RESTARTS = 3;
 
     private SocketService service = new SocketService ();
@@ -57,6 +139,9 @@ public class PanelPlugins.Host : Object {
         var dir = Path.build_filename (runtime_dir, widget.id);
         DirUtils.create_with_parents (dir, 0700);
         DirUtils.create_with_parents (paths.state_dir, 0700);
+        shell_config = Path.build_filename (dir, "shell.json");
+        paths.shell_config = shell_config;
+        write_shell_config (Path.build_filename (config, "omarchy"));
 
         socket_path = Path.build_filename (dir, "host.sock");
         FileUtils.unlink (socket_path);
@@ -67,7 +152,7 @@ public class PanelPlugins.Host : Object {
         });
         service.start ();
 
-        broker = new Broker (widget.id, terminal_command, shell_request);
+        broker = new Broker (widget.id, terminal_command, shell_request, call_target);
         broker.start (Path.build_filename (dir, "broker.sock"));
 
         if (!unconfined && permissions.windows) {
@@ -114,6 +199,11 @@ public class PanelPlugins.Host : Object {
     public void stop () {
         stopped = true;
         cancellable.cancel ();
+        if (save_id != 0) {
+            Source.remove (save_id);
+            save_id = 0;
+            settings_saved (unsaved);
+        }
         service.stop ();
         service.close ();
         broker?.stop ();
@@ -338,6 +428,7 @@ public class PanelPlugins.Host : Object {
             }
 
             connection = null;
+            targets = {};
             width = 0;
             set_popup (false);
 
@@ -400,6 +491,36 @@ public class PanelPlugins.Host : Object {
         var type = message.get_member ("type");
         if (type == null || type.get_value_type () != typeof (string)) {
             return;
+        }
+
+        switch (type.get_string ()) {
+            case "settings":
+                var settings = message.get_member ("settings");
+                if (settings != null && settings.get_node_type () == OBJECT) {
+                    save_later (settings.get_object ());
+                }
+                return;
+            case "targets":
+                var names = message.get_member ("targets");
+                if (names != null && names.get_node_type () == ARRAY) {
+                    string[] found = {};
+                    foreach (var name in names.get_array ().get_elements ()) {
+                        if (name.get_value_type () == typeof (string)) {
+                            found += name.get_string ();
+                        }
+                    }
+                    targets = found;
+                }
+                return;
+            case "ipc-result":
+                var seq = message.get_member ("seq");
+                var ok = message.get_member ("ok");
+                var result = message.get_member ("value");
+                if (seq != null && seq.get_value_type () == typeof (int64) && ok != null &&
+                    ok.get_value_type () == typeof (bool) && result != null && result.get_value_type () == typeof (string)) {
+                    answer ((uint) seq.get_int (), ok.get_boolean (), result.get_string ());
+                }
+                return;
         }
 
         var value = message.get_member (type.get_string () == "width" ? "width" : "open");

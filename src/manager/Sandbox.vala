@@ -8,6 +8,8 @@ namespace PanelPlugins.Sandbox {
         public string home;
         public string runtime_dir;
         public string plugin_dir;
+        /** shell.json with this plugin's entry only, to read */
+        public string? shell_config;
         /** What the plugin sees as its home folder, apart from the folders it was given */
         public string state_dir;
         /** Where the stand-ins for Omarchy's commands are, as OMARCHY_PATH */
@@ -69,6 +71,9 @@ namespace PanelPlugins.Sandbox {
         }
         bind (args, "--ro-bind-try", paths.theme_dir,
               Path.build_filename (paths.home, ".local/state/omarchy/current/theme"));
+        if (paths.shell_config != null) {
+            bind (args, "--ro-bind-try", paths.shell_config, Path.build_filename (paths.home, ".config/omarchy/shell.json"));
+        }
         // After the folders, so that none of them makes the plugin's own code writable
         bind (args, "--ro-bind", paths.plugin_dir);
 

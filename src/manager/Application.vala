@@ -90,6 +90,42 @@ public class PanelPlugins.Service : Object {
         return false;
     }
 
+    /** An omarchy-shell command for one of a plugin's IpcHandlers. Not found if no plugin has the target. */
+    public async void call_target (string target, string function, string[] arguments, out bool found,
+                                   out string result) throws Error {
+        Host? owner = null;
+        for (uint i = 0; i < hosts.length; i++) {
+            // A plugin's own name is its own, whoever else claims it
+            if (hosts[i].has_target (target) && (owner == null || hosts[i].widget.id == target)) {
+                owner = hosts[i];
+            }
+        }
+        if (owner == null) {
+            found = false;
+            result = "";
+            return;
+        }
+
+        var succeeded = false;
+        var answer = "";
+        var waiting = false;
+        var done = false;
+        owner.call_target (target, function, arguments, (ok, value) => {
+            succeeded = ok;
+            answer = value;
+            done = true;
+            if (waiting) {
+                call_target.callback ();
+            }
+        });
+        if (!done) {
+            waiting = true;
+            yield;
+        }
+        found = succeeded;
+        result = answer;
+    }
+
     public void close_popups () throws Error {
         for (uint i = 0; i < hosts.length; i++) {
             hosts[i].close_popup ();
@@ -105,6 +141,26 @@ public class PanelPlugins.Service : Object {
         }
 
         popup_opened (id);
+    }
+
+    private void on_settings_saved (Host host, Json.Object settings) {
+        try {
+            if (!Config.save_settings (config_dir, host.widget.id, settings)) {
+                return;
+            }
+        } catch (Error e) {
+            warning ("Could not save the settings of %s: %s", host.widget.id, e.message);
+            return;
+        }
+
+        // The plugin already has them: take them as the host's own, so that reading the file does not restart it
+        var widgets = Config.load (config_dir);
+        for (uint i = 0; i < widgets.length; i++) {
+            if (widgets[i].id == host.widget.id) {
+                host.widget = widgets[i];
+            }
+        }
+        host.write_shell_config (config_dir);
     }
 
     private void queue_reload () {
@@ -175,6 +231,7 @@ public class PanelPlugins.Service : Object {
                 var id = widgets[i].id;
                 unowned var created = host;
                 host.notify["width"].connect (() => width_changed (id, created.width));
+                host.settings_saved.connect (on_settings_saved);
                 host.popup_changed.connect ((open) => {
                     if (open) {
                         on_popup_opened (id);

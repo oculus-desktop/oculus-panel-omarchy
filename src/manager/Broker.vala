@@ -19,15 +19,21 @@ public class PanelPlugins.Broker : Object {
     /** The plugin's own panel, or "select" for a list to pick from; it cannot name another plugin's */
     public delegate bool ShellRequest (string method, string argument, string function);
 
+    /** A function of one of the plugin's own IpcHandlers; the answer comes later */
+    public delegate void TargetRequest (string target, string function, string[] arguments, owned Host.IpcReply reply);
+
     private TerminalCommand terminal_command;
     private unowned ShellRequest shell_request;
+    private unowned TargetRequest target_request;
     private SocketService service = new SocketService ();
     private HashTable<string, int64?> last = new HashTable<string, int64?> (str_hash, str_equal);
 
-    public Broker (string id, owned TerminalCommand terminal_command, ShellRequest shell_request) {
+    public Broker (string id, owned TerminalCommand terminal_command, ShellRequest shell_request,
+                   TargetRequest target_request) {
         Object (id: id);
         this.terminal_command = (owned) terminal_command;
         this.shell_request = shell_request;
+        this.target_request = target_request;
     }
 
     public void start (string socket_path) throws Error {
@@ -66,11 +72,22 @@ public class PanelPlugins.Broker : Object {
                 length += read;
             }
 
-            var error = handle ((string) buffer);
+            string? error = null;
+            string? result = null;
+            var request = parse ((string) buffer);
+            if (request != null && get_string (request, "action") == "ipc") {
+                yield call_target (request, out error, out result);
+            } else {
+                error = handle ((string) buffer);
+            }
+
             var builder = new Json.Builder ();
             builder.begin_object ().set_member_name ("ok").add_boolean_value (error == null);
             if (error != null) {
                 builder.set_member_name ("error").add_string_value (error);
+            }
+            if (result != null) {
+                builder.set_member_name ("result").add_string_value (result);
             }
             builder.end_object ();
             yield connection.output_stream.write_all_async ((Json.to_string (builder.get_root (), false) + "\n").data,
@@ -78,6 +95,50 @@ public class PanelPlugins.Broker : Object {
         } catch (Error e) {
             debug ("%s: %s", id, e.message);
         }
+    }
+
+    private Json.Object? parse (string line) {
+        var parser = new Json.Parser ();
+        try {
+            parser.load_from_data (line.split ("\n")[0]);
+        } catch (Error e) {
+            return null;
+        }
+
+        var root = parser.get_root ();
+        return root != null && root.get_node_type () == OBJECT ? root.dup_object () : null;
+    }
+
+    private async void call_target (Json.Object request, out string? error, out string? result) {
+        string[] arguments = {};
+        var given = request.get_member ("args");
+        if (given != null && given.get_node_type () == ARRAY) {
+            foreach (var node in given.get_array ().get_elements ()) {
+                if (node.get_value_type () == typeof (string)) {
+                    arguments += node.get_string ();
+                }
+            }
+        }
+
+        string? failed = null;
+        string? value = null;
+        var waiting = false;
+        target_request (get_string (request, "target"), get_string (request, "function"), arguments, (ok, answer) => {
+            if (ok) {
+                value = answer;
+            } else {
+                failed = answer;
+            }
+            if (waiting) {
+                call_target.callback ();
+            }
+        });
+        if (failed == null && value == null) {
+            waiting = true;
+            yield;
+        }
+        error = failed;
+        result = value;
     }
 
     /** Null when done, otherwise why not */

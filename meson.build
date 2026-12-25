@@ -78,9 +78,12 @@ install_data('store/omarchy', install_dir: prefix / get_option('bindir'), instal
 test('store', find_program('python3'), args: ['-I', files('tests/store_test.py')])
 
 # Omarchy's kit, with the host's shell on top
+# Some plugins name Omarchy's own folder, not OMARCHY_PATH
+install_symlink('omarchy', pointing_to: 'oculus-panel-omarchy', install_dir: datadir)
+
 install_subdir('third_party/omarchy-shell/Ui', install_dir: shell_dir)
 install_subdir('third_party/omarchy-shell/Commons', install_dir: shell_dir)
-install_data('host/shell/shell.qml', 'host/shell/SelectMenu.qml', install_dir: shell_dir)
+install_data('host/shell/shell.qml', 'host/shell/SelectMenu.qml', 'host/shell/Tooltip.qml', install_dir: shell_dir)
 
 test(
     'config',

@@ -28,12 +28,13 @@ add_custom_command(
 
 qt_add_library(oculus-panel STATIC
 	module/panelattach.cpp
+	module/panelipc.cpp
 	${CMAKE_CURRENT_BINARY_DIR}/oculus-desktop-shell-v1-protocol.c
 	${CMAKE_CURRENT_BINARY_DIR}/oculus-desktop-shell-v1-client-protocol.h
 )
 qt_add_qml_module(oculus-panel URI Oculus.Panel VERSION 1.0)
-target_include_directories(oculus-panel PRIVATE module ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(oculus-panel PRIVATE Qt6::Quick Qt6::GuiPrivate PkgConfig::wayland-client)
+target_include_directories(oculus-panel PRIVATE module ${CMAKE_CURRENT_BINARY_DIR} ../third_party/quickshell/src)
+target_link_libraries(oculus-panel PRIVATE Qt6::Quick Qt6::GuiPrivate PkgConfig::wayland-client quickshell-io quickshell-core)
 
 set_property(TARGET quickshell PROPERTY OUTPUT_NAME oculus-panel-host)
 target_link_libraries(quickshell PRIVATE oculus-panelplugin)

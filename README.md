@@ -56,6 +56,11 @@ host. A plugin cannot add to either.
 A plugin with one of these is enabled by the `plugins` list of `shell.json` (or by being in the bar). Show it with
 `omarchy-shell shell toggle <id> [payload]`, which a keyboard shortcut can run. The `bar` kind is not supported.
 
+## Settings and commands
+`updateEntryInline` writes a plugin's settings to its own entry of `shell.json`; inside the sandbox that file holds only
+that entry, read-only. `omarchy-shell <target> <function> ...` reaches a plugin's `IpcHandler`, from a shortcut or from
+the plugin itself (which reaches only its own).
+
 ## Hyprland
 A plugin allowed `windows` gets Hyprland's IPC sockets, answered from gala: `Quickshell.Hyprland` and `hyprctl` can
 list windows, workspaces and monitors, switch and focus, and move a window to a workspace. Anything else (Hyprland's

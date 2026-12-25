@@ -23,6 +23,7 @@ def broker(request):
         reply = json.loads(link.makefile().readline() or "{}")
     if not reply.get("ok"):
         sys.exit(f"{name}: {reply.get('error', 'no answer')}")
+    return reply.get("result", "")
 
 
 def notify(args):
@@ -116,9 +117,14 @@ args = sys.argv[1:]
 
 def shell(args):
     args = [arg for arg in args if arg != "-q"]
-    own = os.environ.get("OCULUS_PLUGIN_ID")
+    if len(args) >= 2 and args[0] != "shell":
+        # one of the plugin's own IpcHandlers
+        result = broker({"action": "ipc", "target": args[0], "function": args[1], "args": args[2:]})
+        if result:
+            print(result)
+        return
     if len(args) < 3 or args[0] != "shell" or args[1] not in ("summon", "hide", "toggle", "call"):
-        sys.exit(f"{name}: only shell summon, hide, toggle and call are here")
+        sys.exit(f"{name}: not a command here")
     method, plugin, rest = args[1], args[2], args[3:]
     if plugin == "omarchy.menu":
         # its payload stays as written, and is read by the manager
