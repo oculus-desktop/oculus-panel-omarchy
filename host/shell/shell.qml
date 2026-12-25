@@ -40,7 +40,9 @@ ShellRoot {
     moduleName: root.pluginId
     shell: shellApi
     foreground: Commons.Color.foreground
-    barForeground: root.slot ? root.slot.foreground : "white"
+    // The panel's text color suits the wallpaper, not a popup, and many plugins color their popups with it: while one
+    // is open they get the theme's, and the widget with them
+    barForeground: root.slot && !root.popupOpen ? root.slot.foreground : Commons.Color.foreground
     background: Commons.Color.background
     urgent: Commons.Color.urgent
     fontFamily: Style.font.family
@@ -145,7 +147,10 @@ ShellRoot {
     if (!made) return null
     var given = { shell: shellApi, service: shellApi.service, omarchyPath: Quickshell.env("OMARCHY_PATH"),
                   manifest: { id: pluginId }, pluginId: pluginId }
-    for (var name in given) if (name in made) made[name] = given[name]
+    // Some declare them read-only, to set for themselves; one of those must not stop the rest of the plugin loading
+    for (var name in given) {
+      try { if (name in made) made[name] = given[name] } catch (e) { console.debug(name, e) }
+    }
     return made
   }
 
