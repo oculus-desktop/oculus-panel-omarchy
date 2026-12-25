@@ -10,6 +10,10 @@ namespace PanelPlugins.Sandbox {
         public string plugin_dir;
         /** What the plugin sees as its home folder, apart from the folders it was given */
         public string state_dir;
+        /** Where the stand-ins for Omarchy's commands are, as OMARCHY_PATH */
+        public string omarchy_path;
+        /** Holds colors.toml */
+        public string theme_dir;
     }
 
     private void add (GenericArray<string> args, string[] more) {
@@ -63,13 +67,16 @@ namespace PanelPlugins.Sandbox {
             var folder = permissions.folders[i];
             bind (args, folder.write ? "--bind-try" : "--ro-bind-try", Path.build_filename (paths.home, folder.path));
         }
+        bind (args, "--ro-bind-try", paths.theme_dir,
+              Path.build_filename (paths.home, ".local/state/omarchy/current/theme"));
         // After the folders, so that none of them makes the plugin's own code writable
         bind (args, "--ro-bind", paths.plugin_dir);
 
         add (args, {
             "--dir", paths.runtime_dir, "--chdir", paths.home,
             "--setenv", "HOME", paths.home, "--setenv", "XDG_RUNTIME_DIR", paths.runtime_dir,
-            "--setenv", "PATH", "/usr/bin", "--setenv", "LANG", Environment.get_variable ("LANG") ?? "C.UTF-8",
+            "--setenv", "PATH", Path.build_filename (paths.omarchy_path, "bin") + ":/usr/bin",
+            "--setenv", "OMARCHY_PATH", paths.omarchy_path, "--setenv", "LANG", Environment.get_variable ("LANG") ?? "C.UTF-8",
             "--setenv", "OCULUS_PLUGIN_ID", id
         });
 

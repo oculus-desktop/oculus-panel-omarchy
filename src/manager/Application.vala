@@ -21,6 +21,7 @@ public class PanelPlugins.Service : Object {
     private GenericArray<FileMonitor> monitors = new GenericArray<FileMonitor> ();
     private uint reload_id = 0;
     private bool allow_full_access = false;
+    private Theme theme;
 
     internal async void start () {
         allow_full_access = yield may_have_full_access ();
@@ -41,6 +42,9 @@ public class PanelPlugins.Service : Object {
                 warning ("Cannot watch %s: %s", path, e.message);
             }
         }
+
+        theme = new Theme (Path.build_filename (runtime_dir, ".theme"));
+        yield theme.start ();
 
         reload ();
     }

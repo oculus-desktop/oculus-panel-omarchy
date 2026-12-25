@@ -29,6 +29,11 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
   `shell/Ui` and `shell/Commons` (MIT). One change to the latter: `KeyboardPanel.qml` leaves the bar strip to
   the windows beneath.
 
+## What plugins find inside
+`qs.Ui` and `qs.Commons` are Omarchy's own. `colors.toml` is written from the desktop's light or dark style and accent
+color. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
+the others, and Omarchy's menus, are not there.
+
 ## Build
     meson setup build --prefix=/usr && meson test -C build && meson install -C build
     cmake -G Ninja -S host -B build-host -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build-host

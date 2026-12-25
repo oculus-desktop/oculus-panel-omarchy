@@ -48,7 +48,9 @@ public class PanelPlugins.Host : Object {
             home = Environment.get_home_dir (),
             runtime_dir = Environment.get_user_runtime_dir (),
             plugin_dir = Path.build_filename (config, "omarchy", "plugins", widget.id),
-            state_dir = Path.build_filename (Environment.get_home_dir (), ".local", "state", "oculus-panel-plugins", widget.id)
+            state_dir = Path.build_filename (Environment.get_home_dir (), ".local", "state", "oculus-panel-plugins", widget.id),
+            omarchy_path = Path.get_dirname (SHELL_DIR),
+            theme_dir = Path.build_filename (runtime_dir, ".theme")
         };
 
         var dir = Path.build_filename (runtime_dir, widget.id);

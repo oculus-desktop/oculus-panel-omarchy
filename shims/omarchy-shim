@@ -1,0 +1,88 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Omarchy commands plugins run, for a sandboxed plugin on Oculus. One program under many names."""
+
+import json
+import os
+import shutil
+import socket
+import sys
+
+VERSION = "4.6.3"
+
+
+def broker(request):
+    path = os.environ.get("OCULUS_PLUGIN_BROKER")
+    if not path:
+        sys.exit(f"{name}: not available here")
+    with socket.socket(socket.AF_UNIX) as link:
+        link.connect(path)
+        link.sendall((json.dumps(request) + "\n").encode())
+        reply = json.loads(link.makefile().readline() or "{}")
+    if not reply.get("ok"):
+        sys.exit(f"{name}: {reply.get('error', 'no answer')}")
+
+
+def notify(args):
+    # Options that take a value; the others stand alone
+    valued = {"--app-name", "-g", "--glyph", "-u", "--urgency", "-i", "--icon", "-t", "--expire-time", "-r",
+              "--replace-id", "--image", "-a", "-h", "--hint", "-c", "--category"}
+    words = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg in ("--exec", "--action"):
+            break  # nothing outside the sandbox runs from a notification
+        if arg in valued:
+            index += 2
+            continue
+        if not arg.startswith("-") or len(arg) == 1:
+            words.append(arg)
+        index += 1
+    if not words:
+        sys.exit(f"{name}: nothing to say")
+    broker({"action": "notify", "summary": words[0], "body": " ".join(words[1:])})
+
+
+def terminal(command):
+    if not command:
+        sys.exit(f"{name}: no command")
+    broker({"action": "terminal", "command": command})
+
+
+def drop_options(args):
+    while args and args[0].startswith("--"):
+        args = args[1:]
+    return args
+
+
+name = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+
+if name in ("omarchy-notification-send", "notify-send"):
+    notify(args)
+elif name == "omarchy-launch-floating-terminal-with-presentation":
+    wait = '; code=$?; printf "\\nFinished (%s). Press Enter to close." "$code"; read -r _'
+    terminal(["bash", "-c", " ".join(args) + wait])
+elif name in ("omarchy-launch-tui", "omarchy-launch-or-focus-tui"):
+    terminal(drop_options(args))
+elif name in ("omarchy-launch-terminal", "xdg-terminal-exec"):
+    terminal(args[args.index("-e") + 1:] if "-e" in args else drop_options(args) or ["bash"])
+elif name in ("omarchy-launch-browser", "omarchy-launch-webapp", "xdg-open"):
+    urls = [arg for arg in args if not arg.startswith("-")]
+    if not urls:
+        sys.exit(f"{name}: no address")
+    broker({"action": "open-url", "url": urls[0]})
+elif name == "omarchy-cmd-present":
+    sys.exit(0 if all(shutil.which(command) for command in args) else 1)
+elif name == "omarchy-cmd-missing":
+    sys.exit(0 if any(not shutil.which(command) for command in args) else 1)
+elif name == "omarchy-pkg-present":
+    sys.exit(1)  # there is no pacman
+elif name == "omarchy-pkg-missing":
+    sys.exit(0)
+elif name == "omarchy-version":
+    print(VERSION)
+else:
+    print(f"{name}: not supported on Oculus", file=sys.stderr)
+    sys.exit(127)

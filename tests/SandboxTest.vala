@@ -22,7 +22,8 @@ private bool has_bind (GenericArray<string> args, string kind, string source) {
 private GenericArray<string> arguments (Permissions permissions) {
     var paths = new Sandbox.Paths () {
         home = "/home/u", runtime_dir = "/run/user/1", plugin_dir = "/home/u/.config/omarchy/plugins/a",
-        state_dir = "/home/u/.local/state/oculus-panel-plugins/a"
+        state_dir = "/home/u/.local/state/oculus-panel-plugins/a", omarchy_path = "/usr/share/o",
+        theme_dir = "/run/user/1/theme"
     };
     return Sandbox.arguments (paths, permissions, "a");
 }
@@ -100,6 +101,11 @@ void main (string[] args) {
         } catch (Error e) {
             Test.fail_printf ("%s", e.message);
         }
+    });
+
+    Test.add_func ("/theme/colors", () => {
+        assert ("mode = \"dark\"\n" in Theme.colors (true, "#123456"));
+        assert ("accent = \"#123456\"\n" in Theme.colors (false, "#123456"));
     });
 
     Test.run ();

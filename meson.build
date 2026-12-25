@@ -30,7 +30,7 @@ constants.set_quoted('HOST_PATH', libexecdir / 'oculus-panel-host')
 constants.set_quoted('SHELL_DIR', shell_dir)
 constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
-config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala')
+config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -50,6 +50,17 @@ shared_module(
     install: true,
     install_dir: wingpanel_dep.get_variable('indicatorsdir', pkgconfig_define: ['libdir', libdir])
 )
+
+# The stand-ins for Omarchy's commands: one program under many names
+bin_dir = datadir / 'oculus-panel-omarchy' / 'bin'
+install_data('shims/omarchy-shim', install_dir: bin_dir, install_mode: 'rwxr-xr-x')
+foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floating-terminal-with-presentation',
+                'omarchy-launch-tui', 'omarchy-launch-or-focus-tui', 'omarchy-launch-terminal', 'xdg-terminal-exec',
+                'omarchy-launch-browser', 'omarchy-launch-webapp', 'xdg-open', 'omarchy-cmd-present',
+                'omarchy-cmd-missing', 'omarchy-pkg-present', 'omarchy-pkg-missing', 'omarchy-version',
+                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file']
+    install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
+endforeach
 
 configure_file(
     input: 'data/com.oculusdesktop.PanelPlugins.service.in',
