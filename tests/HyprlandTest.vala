@@ -20,6 +20,9 @@ private Json.Node parse (string json) {
 }
 
 void main (string[] args) {
+    // For the desktop the server asks; the build has no bus of its own
+    var bus = new TestDBus (NONE);
+    bus.up ();
     Test.init (ref args);
 
     // A layout changed by the indicator or a shortcut reaches a plugin that may change settings
