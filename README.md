@@ -75,3 +75,11 @@ configuration, special workspaces, focus grabs, `hyprsunset`) answers that it is
     install -Dm755 build-host/quickshell/src/oculus-panel-host /usr/libexec/oculus-panel-host
 
 Needs a gala with the `oculus_panel_attach_v1` global.
+
+## Tests
+
+`meson test -C build` runs them. The Vala ones use GLib.Test and GTestDBus; `tests/ServiceTest.vala` runs the whole
+service on a private bus, with stand-ins for Wingpanel, gala, mutter, the portal and the plugins' hosts. The host's own
+classes (`host/module/`) use Qt Test (`tests/host/`), built by meson without Quickshell.
+
+CI fails below 80% line coverage of the Vala, C and C++ (`.github/coverage`). QML is not measured: keep logic in C++.

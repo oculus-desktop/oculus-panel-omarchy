@@ -1,5 +1,6 @@
 # The Wingpanel indicator and the manager. The host is built with CMake from host/ (see README.md).
-project('oculus-panel-omarchy', 'vala', 'c', version: '0.1.0', meson_version: '>= 0.58')
+project('oculus-panel-omarchy', 'vala', 'c', 'cpp', version: '0.1.0', meson_version: '>= 0.64',
+        default_options: ['cpp_std=c++20'])
 
 prefix = get_option('prefix')
 libdir = prefix / get_option('libdir')
@@ -13,13 +14,14 @@ gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-
 # The launcher that puts a host behind a Wayland security context
 scanner = find_program('wayland-scanner')
 security_context = dependency('wayland-protocols').get_variable('pkgdatadir') / 'staging/security-context/security-context-v1.xml'
-executable(
+security_context_protocol = custom_target(output: 'security-context-v1-protocol.c', input: security_context,
+                                          command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+launcher = executable(
     'oculus-panel-sandbox',
     'src/sandbox/launcher.c',
     custom_target(output: 'security-context-v1-client-protocol.h', input: security_context,
                   command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
-    custom_target(output: 'security-context-v1-protocol.c', input: security_context,
-                  command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+    security_context_protocol,
     dependencies: dependency('wayland-client'),
     install: true,
     install_dir: libexecdir
@@ -32,11 +34,13 @@ constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
 config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
                        'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
+service_sources = files('src/manager/Main.vala', 'src/manager/Application.vala', 'src/manager/Host.vala',
+                        'src/manager/Broker.vala')
 
 executable(
     'oculus-panel-plugins',
     config_sources,
-    files('src/manager/Application.vala', 'src/manager/Host.vala', 'src/manager/Broker.vala'),
+    service_sources,
     configure_file(input: 'src/manager/Constants.vala.in', output: '@BASENAME@', configuration: constants),
     dependencies: gio_deps,
     install: true,
@@ -103,4 +107,41 @@ test(
 test(
     'menu',
     executable('test-menu', config_sources, files('tests/MenuTest.vala'), dependencies: gio_deps)
+)
+
+# The service as a program, with stand-ins for what it starts
+fakes = meson.current_source_dir() / 'tests' / 'fake'
+test_constants = configuration_data({'FAKE': fakes})
+service_under_test = executable(
+    'service-under-test',
+    config_sources, service_sources,
+    configure_file(input: 'tests/Constants.vala.in', output: 'TestConstants.vala', configuration: test_constants),
+    dependencies: gio_deps,
+)
+test('service', executable('test-service', files('tests/ServiceTest.vala'), dependencies: gio_deps),
+     args: [service_under_test, fakes], depends: service_under_test, timeout: 90)
+
+test(
+    'broker',
+    executable('test-broker', config_sources, files('src/manager/Host.vala', 'src/manager/Broker.vala', 'tests/BrokerTest.vala'),
+               configure_file(input: 'tests/Constants.vala.in', output: 'BrokerConstants.vala', configuration: test_constants),
+               dependencies: gio_deps)
+)
+
+subdir('tests/host')
+
+wingpanel_test_deps = [dependency('gtk4'), dependency('graphene-gobject-1.0'), wingpanel_dep, dependency('gmodule-2.0'),
+                       dependency('gio-2.0'), meson.get_compiler('c').find_library('m')]
+test('indicator', executable('test-indicator', files('src/indicator/Indicator.vala', 'tests/IndicatorTest.vala'),
+                             dependencies: wingpanel_test_deps),
+     env: {'GTK_A11Y': 'none', 'GSK_RENDERER': 'cairo'})
+
+test(
+    'launcher',
+    executable('test-launcher', 'tests/LauncherTest.c',
+               custom_target(output: 'security-context-v1-server-protocol.h', input: security_context,
+                             command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@']),
+               security_context_protocol,
+               dependencies: [dependency('wayland-server'), dependency('glib-2.0'), dependency('threads')]),
+    args: launcher,
 )

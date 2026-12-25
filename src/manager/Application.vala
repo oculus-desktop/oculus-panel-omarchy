@@ -281,14 +281,4 @@ public class PanelPlugins.Application : GLib.Application {
         service.stop ();
         base.shutdown ();
     }
-
-    public static int main (string[] args) {
-        // For Software: what a plugin's code seems to need
-        if (args.length == 3 && args[1] == "--scan") {
-            print ("%s\n", Scan.propose (args[2]));
-            return 0;
-        }
-
-        return new Application ().run (args);
-    }
 }

@@ -1,0 +1,135 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+using PanelPlugins;
+
+private string[] run_in_terminal (string[] command) {
+    return command;
+}
+
+private class Requests {
+    public string[] seen = {};
+    public bool accept = true;
+    public Host.IpcReply? later = null;
+
+    public bool shell (string method, string argument, string function) {
+        seen += "%s %s %s".printf (method, argument, function);
+        return accept;
+    }
+
+    public void target (string target, string function, string[] arguments, owned Host.IpcReply reply) {
+        seen += "%s %s %s".printf (target, function, string.joinv (",", arguments));
+        if (target == "now") {
+            reply (true, "done");
+        } else if (target == "no") {
+            reply (false, "refused");
+        } else {
+            later = (owned) reply;
+        }
+    }
+}
+
+private Broker new_broker (Requests requests) {
+    return new Broker ("me", run_in_terminal, requests.shell, requests.target);
+}
+
+private async string ask (string path, string line) throws Error {
+    var connection = yield new SocketClient ().connect_async (new UnixSocketAddress (path));
+    yield connection.output_stream.write_all_async ((line + "\n").data, Priority.DEFAULT, null, null);
+    var input = new DataInputStream (connection.input_stream);
+    var answer = yield input.read_line_async ();
+    return answer ?? "";
+}
+
+private string wait_for (string path, string line) {
+    var loop = new MainLoop ();
+    string answer = "";
+    ask.begin (path, line, (obj, result) => {
+        try {
+            answer = ask.end (result);
+        } catch (Error e) {
+            answer = e.message;
+        }
+        loop.quit ();
+    });
+    loop.run ();
+    return answer;
+}
+
+int main (string[] args) {
+    Test.init (ref args);
+
+    Test.add_func ("/broker/refusals", () => {
+        var requests = new Requests ();
+        var broker = new_broker (requests);
+        assert_cmpstr (broker.handle ("x"), EQ, "not JSON");
+        assert_cmpstr (broker.handle ("3"), EQ, "not an object");
+        assert_cmpstr (broker.handle ("{}"), EQ, "unknown action");
+        assert_cmpstr (broker.handle ("{\"action\":\"shell\",\"method\":\"run\"}"), EQ, "unknown method");
+        assert_cmpstr (broker.handle ("{\"action\":\"shell\",\"method\":\"summon\",\"id\":\"them\"}"), EQ,
+                       "only its own panel");
+        assert_null (broker.handle ("{\"action\":\"shell\",\"method\":\"summon\",\"id\":\"me\",\"payload\":\"p\"}"));
+        assert_cmpstr (requests.seen[0], EQ, "summon p ");
+        requests.accept = false;
+        assert_cmpstr (broker.handle ("{\"action\":\"shell\",\"method\":\"hide\",\"id\":\"me\"}"), EQ, "no panel");
+    });
+
+    Test.add_func ("/broker/menu", () => {
+        var requests = new Requests ();
+        var broker = new_broker (requests);
+        var menu = "{\"action\":\"shell\",\"id\":\"omarchy.menu\",\"method\":\"%s\",\"payload\":%s}";
+        assert_null (broker.handle (menu.printf ("hide", "\"\"")));
+        assert_cmpstr (broker.handle (menu.printf ("summon", "\"x\"")), EQ, "not JSON");
+        assert_cmpstr (broker.handle (menu.printf ("summon", "\"3\"")), EQ, "not an object");
+        assert_null (broker.handle (menu.printf ("summon", "\"{\\\"mode\\\":\\\"select\\\"}\"")));
+        requests.accept = false;
+        assert_cmpstr (broker.handle (menu.printf ("toggle", "\"{\\\"mode\\\":\\\"select\\\"}\"")), EQ,
+                       "cannot show a list here");
+        assert_cmpstr (broker.handle (menu.printf ("toggle", "\"{\\\"menu\\\":\\\"install\\\"}\"")), EQ,
+                       "not on Oculus");
+    });
+
+    Test.add_func ("/broker/actions", () => {
+        var broker = new_broker (new Requests ());
+        assert_cmpstr (broker.handle ("{\"action\":\"open-url\",\"url\":\"file:///etc/passwd\"}"), EQ,
+                       "not a web or mail address");
+        assert_cmpstr (broker.handle ("{\"action\":\"open-url\",\"url\":\"https://x\"}"), EQ, "too soon");
+
+        assert_cmpstr (broker.handle ("{\"action\":\"terminal\"}"), EQ, "no command");
+
+        var other = new_broker (new Requests ());
+        assert_cmpstr (other.handle ("{\"action\":\"terminal\",\"command\":[1]}"), EQ, "not a command");
+    });
+
+    Test.add_func ("/broker/socket", () => {
+        var requests = new Requests ();
+        var broker = new_broker (requests);
+        var path = Path.build_filename (DirUtils.mkdtemp ("/tmp/broker-XXXXXX"), "b.sock");
+        try {
+            broker.start (path);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+
+        assert_cmpstr (wait_for (path, "x"), EQ, "{\"ok\":false,\"error\":\"not JSON\"}");
+        assert_cmpstr (wait_for (path, "{\"action\":\"ipc\",\"target\":\"now\",\"function\":\"f\",\"args\":[\"a\",2]}"),
+                       EQ, "{\"ok\":true,\"result\":\"done\"}");
+        assert_cmpstr (requests.seen[0], EQ, "now f a");
+        assert_cmpstr (wait_for (path, "{\"action\":\"ipc\",\"target\":\"no\"}"), EQ,
+                       "{\"ok\":false,\"error\":\"refused\"}");
+
+        Timeout.add (100, () => {
+            if (requests.later == null) {
+                return Source.CONTINUE;
+            }
+            requests.later (true, "slow");
+            return Source.REMOVE;
+        });
+        assert_cmpstr (wait_for (path, "{\"action\":\"ipc\",\"target\":\"slow\"}"), EQ,
+                       "{\"ok\":true,\"result\":\"slow\"}");
+        broker.stop ();
+    });
+
+    return Test.run ();
+}

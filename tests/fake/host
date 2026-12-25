@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands for the Qt host: the test is the one that talks on its socket
+[ -n "$FAKE_LOG" ] && echo "host $OCULUS_PLUGIN_ID" >> "$FAKE_LOG"
+[ -e "$FAKE_LOG.crash" ] && exit 1
+exec sleep 300

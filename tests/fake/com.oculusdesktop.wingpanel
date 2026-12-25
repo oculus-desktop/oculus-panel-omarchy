@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "wingpanel $*" >> "$FAKE_LOG"

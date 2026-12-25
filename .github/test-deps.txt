@@ -6,5 +6,9 @@ pkgconfig(json-glib-1.0)
 pkgconfig(gtk4)
 pkgconfig(graphene-gobject-1.0)
 pkgconfig(wayland-client)
+pkgconfig(wayland-server)
 pkgconfig(wayland-protocols)
 /usr/bin/wayland-scanner
+qt6-qtbase-devel
+qt6-qtbase-private-devel
+qt6-qtdeclarative-devel

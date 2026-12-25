@@ -6,36 +6,17 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import Oculus.Panel
 
 Item {
   id: root
 
   /** The widget's own window, to stand beside */
   property var host: null
-  property Item target: null
-  property string text: ""
-  property bool shown: false
+  function show(item, words) { tooltip.show(item, words) }
+  function hide(item) { tooltip.hide(item) }
 
-  function show(item, words) {
-    if (!item || words === "") return
-    target = item
-    text = words
-    shown = false
-    delay.restart()
-  }
-
-  function hide(item) {
-    if (item && item !== target) return
-    delay.stop()
-    shown = false
-    target = null
-  }
-
-  Timer {
-    id: delay
-    interval: 500
-    onTriggered: root.shown = root.target !== null
-  }
+  TooltipState { id: tooltip }
 
   // A layer surface like the widget's own: a popup of it does not show in our compositor
   PanelWindow {
@@ -43,13 +24,13 @@ Item {
     // Room around the box for its shadow, the stylesheet's tooltip margin
     readonly property int edge: 3
 
-    visible: root.shown && root.target !== null && root.target.visible
+    visible: tooltip.shown && tooltip.target.visible
     screen: root.host ? root.host.screen : null
     anchors { top: true; left: true }
-    margins.top: root.host && root.target ? root.host.margins.top + root.target.height + 2 - edge : 0
-    margins.left: root.target && root.host
+    margins.top: root.host && tooltip.target ? root.host.margins.top + tooltip.target.height + 2 - edge : 0
+    margins.left: tooltip.target && root.host
       ? Math.max(0, Math.min(root.host.width - implicitWidth,
-                             Math.round(root.target.mapToItem(null, 0, 0).x + (root.target.width - implicitWidth) / 2)))
+                             Math.round(tooltip.target.mapToItem(null, 0, 0).x + (tooltip.target.width - implicitWidth) / 2)))
       : 0
     implicitWidth: Math.ceil(label.width) + 12 + 2 * edge
     implicitHeight: Math.ceil(label.height) + 10 + 2 * edge
@@ -87,7 +68,7 @@ Item {
         id: label
         anchors.centerIn: parent
         textFormat: Text.PlainText
-        text: root.text
+        text: tooltip.text
         width: Math.ceil(Math.min(implicitWidth, 320))
         wrapMode: Text.Wrap
         color: Commons.Color.tooltip.text
