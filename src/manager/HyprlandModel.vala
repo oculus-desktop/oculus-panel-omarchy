@@ -53,11 +53,11 @@ namespace PanelPlugins.Hyprland {
     }
 
     /** What a dispatch asks of the desktop */
-    public struct Action {
-        public ActionKind kind;
-        public uint64 uid;
+    public class Action {
+        public ActionKind kind = NONE;
+        public uint64 uid = 0;
         /** From 0 */
-        public int workspace;
+        public int workspace = -1;
     }
 
     private string primary_name (Snapshot state) {
@@ -203,17 +203,17 @@ namespace PanelPlugins.Hyprland {
 
         var name = request.substring (0, space);
         var argument = request.substring (space + 1).strip ();
-        Action action = { NONE, 0, -1 };
+        var action = new Action ();
 
         switch (name) {
             case "workspace":
                 action.kind = ACTIVATE_WORKSPACE;
                 action.workspace = parse_workspace (state, argument);
-                return action.workspace < 0 ? null : (Action?) action;
+                return action.workspace < 0 ? null : action;
 
             case "focuswindow":
                 action.kind = FOCUS_WINDOW;
-                return parse_window (state, argument, out action.uid) ? (Action?) action : null;
+                return parse_window (state, argument, out action.uid) ? action : null;
 
             case "movetoworkspace":
             case "movetoworkspacesilent":
@@ -229,7 +229,7 @@ namespace PanelPlugins.Hyprland {
                         }
                     }
                 }
-                return action.workspace < 0 || action.uid == 0 ? null : (Action?) action;
+                return action.workspace < 0 || action.uid == 0 ? null : action;
 
             default:
                 return null;
