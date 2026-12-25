@@ -19,9 +19,12 @@ private Json.Node parse (string json) {
     }
 }
 
+/* Kept until the program ends: the session connection outlives the test that opened it */
+private TestDBus bus;
+
 void main (string[] args) {
     // For the desktop the server asks; the build has no bus of its own
-    var bus = new TestDBus (NONE);
+    bus = new TestDBus (NONE);
     bus.up ();
     Test.init (ref args);
 
