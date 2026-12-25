@@ -1,3 +1,4 @@
+//@ pragma OmarchyLoadPatch
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One Omarchy bar widget, drawn over its slot in Wingpanel. The manager says where the slot is, over a socket;
 // this says how wide the widget is and whether it has a panel open.
