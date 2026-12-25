@@ -80,6 +80,14 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.widget(), "two")
         self.assertFalse(store.installed()[0]["verified"])
 
+    def test_check_installs_nothing(self):
+        self.assertEqual(store.check("a.b")["name"], "AB")
+        self.assertEqual(store.installed(), [])
+        store.add("a.b")
+        self.commit({"W.qml": "two"})
+        self.assertEqual(store.update("a.b", check_only=True), "available")
+        self.assertEqual(self.widget(), "one")
+
     def test_update_that_wants_more_waits_for_approval(self):
         store.add("a.b")
         self.commit({"W.qml": "two", "curl": ""})

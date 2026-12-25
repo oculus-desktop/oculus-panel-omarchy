@@ -266,6 +266,7 @@ def installed():
             "commit": source.get("commit", ""),
             "verified": bool(source.get("commit")) and source.get("commit") == source.get("verified_commit"),
             "held": source.get("held", {}),
+            "held_needs": describe(source.get("held", {}).get("more", {})),
             "wants": source.get("wants", {}),
             "allowed": read_json(state_file(folder.name, ".json"), {}) or {},
         })
@@ -323,6 +324,18 @@ def prepare(what):
     raise Failure(f"the marketplace has no plugin {what} that can be installed")
 
 
+def check(what):
+    """What installing would get: the name and what it seems to need. Installs nothing."""
+    entry = prepare(what)
+    with tempfile.TemporaryDirectory(prefix="omarchy-plugin-") as temporary:
+        commit, folder, manifest = checkout(entry["repo"], entry["commit"], entry["manifest_path"], temporary,
+                                            entry["id"])
+        wants = scan(folder)
+    return {"id": manifest["id"], "name": manifest.get("name") or manifest["id"], "commit": commit,
+            "verified": bool(commit) and commit == entry["verified_commit"], "wants": wants,
+            "needs": describe(wants)}
+
+
 def add(what, allow=None, ask=None):
     if supervised():
         raise Failure("a parent supervises this account; plugins cannot be added")
@@ -344,13 +357,19 @@ def add(what, allow=None, ask=None):
     return plugin
 
 
-def update(plugin, approve=False):
-    """One of "current", "updated", "held" (it asks for more than before) or "local" (not from a repository)."""
+def update(plugin, approve=False, check_only=False):
+    """One of "current", "updated", "available" (check_only), "held" (it asks for more than before) or "local" (not
+    from a repository)."""
     check_id(plugin)
     source_path = state_file(plugin, ".source.json")
     source = read_json(source_path)
     if not source:
         return "local"
+    if check_only:
+        newest = git("ls-remote", "--", source["repo"], "HEAD").split()
+        if not newest or newest[0] == source["commit"]:
+            return "current"
+        return "held" if source.get("held") else "available"
     if supervised():
         raise Failure("a parent supervises this account; plugins cannot be updated")
     with tempfile.TemporaryDirectory(prefix="omarchy-plugin-") as temporary:
@@ -433,12 +452,15 @@ def run(argv):
         command = commands.add_parser(name)
         command.add_argument("--json", action="store_true")
         command.add_argument("--refresh", action="store_true")
+    command = commands.add_parser("check")
+    command.add_argument("what")
     command = commands.add_parser("add")
     command.add_argument("what", help="a marketplace id or a git https address")
     command.add_argument("--allow", type=json.loads, help="permissions as JSON; asked for without it")
     command = commands.add_parser("update")
     command.add_argument("plugins", nargs="*")
     command.add_argument("--approve", action="store_true", help="allow what the new version asks for")
+    command.add_argument("--check", action="store_true", help="only say what there is")
     command.add_argument("--json", action="store_true")
     for name in ("remove", "enable", "disable"):
         commands.add_parser(name).add_argument("plugin")
@@ -460,13 +482,15 @@ def run(argv):
         else:
             for item in installed():
                 print(f"{item['id']:40} {item['version']:10} {'enabled' if item['enabled'] else 'disabled'}")
+    elif args.command == "check":
+        print(json.dumps(check(args.what)))
     elif args.command == "add":
         print(f"Added {add(args.what, args.allow, ask_on_terminal)}")
     elif args.command == "update":
         results = {}
         for plugin in args.plugins or [item["id"] for item in installed()]:
             try:
-                results[plugin] = update(plugin, args.approve)
+                results[plugin] = update(plugin, args.approve, args.check)
             except (Failure, OSError, subprocess.TimeoutExpired) as error:
                 results[plugin] = f"failed: {error}"
         if args.json:
