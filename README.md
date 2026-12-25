@@ -20,13 +20,16 @@ Each plugin runs in its own `bubblewrap` sandbox: `/usr` and its own folder read
 network, no D-Bus, and a Wayland security context that is granted layer-shell and `oculus_panel_attach_v1` only. More
 is given by `~/.config/oculus-desktop/panel-plugins/<id>.json`:
 
-    {"network": false, "system_monitor": false, "windows": false, "full_access": false,
+    {"network": false, "system_monitor": false, "windows": false, "clipboard": false, "full_access": false,
      "folders": [{"path": "~/.claude", "write": false}], "session_bus": [], "system_bus": []}
 
 `oculus-panel-plugins --scan <plugin folder>` proposes such a file from the code. `full_access` removes the sandbox and
 is ignored for accounts a parent supervises. Outside the sandbox a plugin can only ask the broker on its
 `broker.sock` to show a notification, open a web or mail address, or open a terminal that runs a command inside the
 same sandbox.
+
+Without `clipboard` a plugin can copy but not read what was copied, which includes pasting into its own fields. Mutter
+enforces this (`oculus-mutter` patch `0011`), by the plugin's security context.
 
 Limits: with `network` the plugin also reaches services on localhost; with `system_monitor` it sees every process.
 

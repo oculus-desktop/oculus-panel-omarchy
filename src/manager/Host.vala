@@ -225,7 +225,9 @@ public class PanelPlugins.Host : Object {
         DirUtils.create_with_parents (dir, 0700);
         FileUtils.set_contents (Path.build_filename (dir, app_id () + ".desktop"),
                                 "[Desktop Entry]\nType=Application\nName=%s\n".printf (widget.id) +
-                                "X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1;oculus_panel_attach_v1;\n");
+                                "X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1;oculus_panel_attach_v1;" +
+                                // Not an interface: mutter offers a plugin the clipboard only with this
+                                (permissions.clipboard ? "oculus_clipboard_read;" : "") + "\n");
     }
 
     // Returns once the proxy listens

@@ -40,6 +40,19 @@ private bool has (GenericArray<string> args, string arg) {
 void main (string[] args) {
     Test.init (ref args);
 
+    Test.add_func ("/scan/clipboard", () => {
+        try {
+            var dir = DirUtils.make_tmp ("scan-XXXXXX");
+            var file = Path.build_filename (dir, "Widget.qml");
+            FileUtils.set_contents (file, "Quickshell.clipboardText = token; exec([\"wl-copy\", token])");
+            assert ("\"clipboard\" : false" in Scan.propose (dir));
+            FileUtils.set_contents (file, "var text = Quickshell.clipboardText");
+            assert ("\"clipboard\" : true" in Scan.propose (dir));
+        } catch (Error e) {
+            assert_not_reached ();
+        }
+    });
+
     Test.add_func ("/sandbox/nothing-allowed-by-default", () => {
         var sandbox = arguments (Permissions.load ("/nonexistent"));
         assert (has (sandbox, "--unshare-all") && !has (sandbox, "--share-net"));

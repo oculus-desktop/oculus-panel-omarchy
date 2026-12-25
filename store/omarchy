@@ -27,7 +27,7 @@ KINDS = {"bar-widget": "barWidget", "panel": "panel", "overlay": "overlay", "men
 MAX_SIZE = 64 * 1024 * 1024
 MAX_AGE = 24 * 60 * 60
 LISTS = ("folders", "session_bus", "system_bus")
-FLAGS = ("network", "system_monitor", "windows", "full_access")
+FLAGS = ("network", "system_monitor", "windows", "clipboard", "full_access")
 
 
 class Failure(Exception):
@@ -490,7 +490,8 @@ def allow(plugin, permissions):
 
 def describe(permissions):
     words = {"network": "use the network", "system_monitor": "see every running program",
-             "windows": "see and switch windows", "full_access": "do anything you can (no sandbox)"}
+             "windows": "see and switch windows", "clipboard": "read what you copy",
+             "full_access": "do anything you can (no sandbox)"}
     lines = [text for flag, text in words.items() if permissions.get(flag)]
     lines += [f"{'change' if f.get('write') else 'read'} {f.get('path')}" for f in permissions.get("folders", [])]
     lines += [f"talk to {name}" for name in permissions.get("session_bus", []) + permissions.get("system_bus", [])]

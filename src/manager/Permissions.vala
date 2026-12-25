@@ -20,6 +20,8 @@ public class PanelPlugins.Permissions : Object {
     public bool network { get; set; }
     public bool system_monitor { get; set; }
     public bool windows { get; set; }
+    /** Read what was copied elsewhere; copying needs no permission */
+    public bool clipboard { get; set; }
     public bool full_access { get; set; }
     public GenericArray<Folder> folders = new GenericArray<Folder> ();
     public GenericArray<string> session_bus = new GenericArray<string> ();
@@ -66,6 +68,7 @@ public class PanelPlugins.Permissions : Object {
         network = get_bool (root, "network");
         system_monitor = get_bool (root, "system_monitor");
         windows = get_bool (root, "windows");
+        clipboard = get_bool (root, "clipboard");
         full_access = get_bool (root, "full_access");
 
         foreach (var node in get_array (root, "folders")) {

@@ -63,6 +63,9 @@ namespace PanelPlugins.Scan {
             .add_boolean_value (Regex.match_simple ("/proc/\\[0-9|/proc/\\$|\\bps -|\\bps aux\\b", text))
             .set_member_name ("windows")
             .add_boolean_value (Regex.match_simple ("\\bhyprctl\\b|Quickshell\\.Hyprland", text))
+            .set_member_name ("clipboard")
+            // Setting Quickshell.clipboardText is copying, which needs nothing
+            .add_boolean_value (Regex.match_simple ("\\bwl-paste\\b|\\bcliphist\\b|clipboardText\\b(?!\\s*=[^=])", text))
             .set_member_name ("folders").begin_array ();
         folders.foreach ((folder) => {
             builder.begin_object ().set_member_name ("path").add_string_value ("~/" + folder)
