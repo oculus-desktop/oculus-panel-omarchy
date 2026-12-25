@@ -17,6 +17,8 @@ public class PanelPlugins.Broker : Object {
     public bool may_control { get; set; }
     /** Allowed to open the computer's apps */
     public bool may_launch { get; set; }
+    /** Allowed to see windows, and so to find one by its title */
+    public bool may_see_windows { get; set; }
     /** The file on the computer behind a path in the sandbox, or null if the plugin cannot see it */
     public delegate string? HostPath (string path);
     public HostPath? host_path { private get; owned set; }
@@ -87,6 +89,8 @@ public class PanelPlugins.Broker : Object {
                 yield call_target (request, out error, out result);
             } else if (action == "control") {
                 yield control (request, out error, out result);
+            } else if (action == "focus") {
+                yield focus (request, out error, out result);
             } else {
                 error = handle ((string) buffer);
             }
@@ -147,6 +151,23 @@ public class PanelPlugins.Broker : Object {
             }
         }
         return found;
+    }
+
+    /* "no" rather than a refusal when not allowed, so that the command goes on to start what it was given */
+    private async void focus (Json.Object request, out string? error, out string? result) {
+        error = null;
+        result = "no";
+        if (!may_launch && !may_see_windows) {
+            return;
+        }
+
+        try {
+            if (yield Controls.focus (get_string (request, "pattern"), may_see_windows)) {
+                result = "yes";
+            }
+        } catch (Error e) {
+            debug ("%s: %s", id, e.message);
+        }
     }
 
     private async void call_target (Json.Object request, out string? error, out string? result) {

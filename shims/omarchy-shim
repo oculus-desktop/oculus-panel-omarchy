@@ -195,10 +195,13 @@ elif name == "uwsm-app":
 elif name == "uwsm" and args[:1] == ["app"]:
     run_in_session(args[1:])
 elif name == "omarchy-launch-or-focus":
-    # There is no focusing by pattern: the app itself decides what a second start does
+    if not args:
+        sys.exit(f"{name}: no app")
+    if broker({"action": "focus", "pattern": args[0]}) == "yes":
+        sys.exit(0)
     if len(args) > 1:
         os.execvp("sh", ["sh", "-c", " ".join(args[1:])])
-    launch(args[0] if args else "")
+    launch(args[0])
 elif name == "hyprctl":
     hyprctl(args)
 elif name in ("omarchy-notification-send", "notify-send"):

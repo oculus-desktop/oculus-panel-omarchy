@@ -11,6 +11,9 @@ namespace PanelPlugins.Controls {
     private const string GALA_PATH = "/com/oculusdesktop/gala/BrightnessManager";
     private const string PROFILES = "org.freedesktop.UPower.PowerProfiles";
     private const string PROFILES_PATH = "/org/freedesktop/UPower/PowerProfiles";
+    private const string WINDOWS = "com.oculusdesktop.gala.DesktopIntegration";
+    private const string WINDOWS_PATH = "/com/oculusdesktop/gala/DesktopIntegration";
+    private const int MAX_PATTERN = 200;
     private const string COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color";
 
     /** The answer the command prints. `what` is the command and `arguments` its words. */
@@ -29,6 +32,33 @@ namespace PanelPlugins.Controls {
             default:
                 throw new IOError.NOT_SUPPORTED ("not supported on Oculus");
         }
+    }
+
+    /**
+     * Focuses the first window whose class, as a word, matches the pattern, as Omarchy's launch-or-focus finds it.
+     * Titles are matched too for a plugin that may see windows. False if there is none.
+     */
+    public async bool focus (string pattern, bool titles) throws Error {
+        if (pattern == "" || pattern.length > MAX_PATTERN) {
+            return false;
+        }
+
+        var regex = new Regex ("\\b(?:%s)\\b".printf (pattern), RegexCompileFlags.CASELESS);
+        var windows = (yield call (SESSION, WINDOWS, WINDOWS_PATH, WINDOWS, "GetWindows")).get_child_value (0);
+        for (size_t i = 0; i < windows.n_children (); i++) {
+            var window = windows.get_child_value (i);
+            var properties = new VariantDict (window.get_child_value (1));
+            string? app_class = null;
+            string? title = null;
+            properties.lookup ("wm-class", "s", out app_class);
+            properties.lookup ("title", "s", out title);
+            if (app_class != null && regex.match (app_class) || titles && title != null && regex.match (title)) {
+                yield call (SESSION, WINDOWS, WINDOWS_PATH, WINDOWS, "FocusWindow",
+                            new Variant ("(t)", window.get_child_value (0).get_uint64 ()));
+                return true;
+            }
+        }
+        return false;
     }
 
     private async Variant call (BusType type, string name, string path, string iface, string method,

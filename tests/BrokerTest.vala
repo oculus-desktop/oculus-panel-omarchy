@@ -126,6 +126,11 @@ int main (string[] args) {
 
         var control = "{\"action\":\"control\",\"what\":\"fans\",\"args\":[\"a\"]}";
         assert_true ("not allowed" in wait_for (path, control));
+        var focus = "{\"action\":\"focus\",\"pattern\":\"x\"}";
+        assert_true ("\"result\":\"no\"" in wait_for (path, focus));
+        broker.may_launch = true;
+        // There is no gala to ask here
+        assert_true ("\"result\":\"no\"" in wait_for (path, focus));
         broker.may_control = true;
         assert_true ("not supported on Oculus" in wait_for (path, control));
         broker.stop ();

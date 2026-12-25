@@ -40,6 +40,12 @@ private Variant? answer (string member, Variant? body) {
             told.add ("Set %s %s".printf (body.get_child_value (1).get_string (),
                                           body.get_child_value (2).get_variant ().print (false)));
             return new Variant ("()");
+        case "GetWindows":
+            return new Variant.parsed (
+                "([(@t 7, {'wm-class': <'org.gnome.Notes'>, 'title': <'Shopping'>}), (@t 9, @a{sv} {})],)");
+        case "FocusWindow":
+            told.add ("Focus %s".printf (body.print (false)));
+            return new Variant ("()");
         case "GetManagedObjects":
             if (!has_adapter) {
                 return new Variant.parsed ("(@a{oa{sa{sv}}} {},)");
@@ -125,6 +131,33 @@ private void test_bluetooth () {
     assert_cmpstr (ask ("fans"), EQ, "error: not supported on Oculus");
 }
 
+private bool focus (string pattern, bool titles) {
+    var loop = new MainLoop ();
+    var found = false;
+    Controls.focus.begin (pattern, titles, (obj, result) => {
+        try {
+            found = Controls.focus.end (result);
+        } catch (Error e) {
+            debug ("%s", e.message);
+        }
+        loop.quit ();
+    });
+    loop.run ();
+    return found;
+}
+
+private void test_focus () {
+    assert_true (focus ("notes", false));
+    assert_cmpstr (last (), EQ, "Focus (7,)");
+    // Whole words only, and titles only for a plugin that may see windows
+    assert_false (focus ("note", false));
+    assert_false (focus ("shopping", false));
+    assert_true (focus ("shopping", true));
+    assert_false (focus ("", true));
+    assert_false (focus ("(", true));
+    assert_false (focus (string.nfill (300, 'a'), true));
+}
+
 int main (string[] args) {
     Test.init (ref args);
     test_bus = new TestDBus (NONE);
@@ -159,7 +192,7 @@ int main (string[] args) {
         });
         foreach (unowned var name in new string[] { "com.oculusdesktop.gala.BrightnessManager",
                                                     "org.freedesktop.UPower.PowerProfiles", "org.freedesktop.UPower",
-                                                    "org.bluez" }) {
+                                                    "org.bluez", "com.oculusdesktop.gala.DesktopIntegration" }) {
             server.call_sync ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                               new Variant ("(su)", name, 0), null, NONE, -1);
         }
@@ -171,5 +204,6 @@ int main (string[] args) {
     Test.add_func ("/controls/nightlight", test_nightlight);
     Test.add_func ("/controls/profiles", test_profiles);
     Test.add_func ("/controls/bluetooth", test_bluetooth);
+    Test.add_func ("/controls/focus", test_focus);
     return Test.run ();
 }

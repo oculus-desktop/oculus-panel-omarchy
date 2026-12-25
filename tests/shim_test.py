@@ -32,7 +32,8 @@ class Launching(unittest.TestCase):
                 return
             with connection:
                 self.asked.append(json.loads(connection.makefile().readline()))
-                connection.sendall(b'{"ok":true}\n')
+                found = self.asked[-1].get("pattern") == "open-already"
+                connection.sendall(json.dumps({"ok": True, "result": "yes" if found else ""}).encode() + b"\n")
 
     def run_shim(self, *command):
         environment = dict(os.environ, OCULUS_PLUGIN_BROKER=os.path.join(self.dir, "broker.sock"),
@@ -43,7 +44,7 @@ class Launching(unittest.TestCase):
         self.asked.clear()
         result = self.run_shim(*command)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.asked, [{"action": "launch", "id": app, "app_action": action}])
+        self.assertEqual([request for request in self.asked if request["action"] != "focus"], [{"action": "launch", "id": app, "app_action": action}])
 
     def test_every_way_of_opening_an_app(self):
         self.assert_opens("a.desktop", "", "gtk-launch", "a.desktop")
@@ -54,6 +55,10 @@ class Launching(unittest.TestCase):
         self.assert_opens("a.desktop", "", "gio", "launch", "/usr/share/applications/a.desktop")
         self.assert_opens("a", "", "omarchy-launch-or-focus", "a")
         self.assert_opens("a", "", "omarchy-launch-or-focus", "pattern", "uwsm-app -- gtk-launch a")
+
+    def test_a_window_that_is_there_is_focused_and_nothing_started(self):
+        self.assertEqual(self.run_shim("omarchy-launch-or-focus", "open-already", "gtk-launch a").returncode, 0)
+        self.assertEqual(self.asked, [{"action": "focus", "pattern": "open-already"}])
 
     def test_no_files_are_handed_to_an_app(self):
         for command in (("gtk-launch", "a", "/etc/passwd"), ("gtk-launch",), ("uwsm-app", "--")):
