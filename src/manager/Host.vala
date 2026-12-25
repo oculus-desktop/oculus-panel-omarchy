@@ -160,7 +160,7 @@ public class PanelPlugins.Host : Object {
         broker.start (Path.build_filename (dir, "broker.sock"));
 
         if (!unconfined && permissions.windows) {
-            hyprland = new HyprlandServer (desktop);
+            hyprland = new HyprlandServer (desktop, permissions.controls);
             yield hyprland.start (Path.build_filename (dir, "hypr"));
         }
 

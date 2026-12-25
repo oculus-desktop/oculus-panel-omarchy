@@ -21,7 +21,7 @@ class Launching(unittest.TestCase):
         self.server.bind(os.path.join(self.dir, "broker.sock"))
         self.server.listen()
         threading.Thread(target=self.serve, daemon=True).start()
-        for name in ("gtk-launch", "gio", "uwsm", "uwsm-app", "omarchy-launch-or-focus"):
+        for name in ("hyprctl", "gtk-launch", "gio", "uwsm", "uwsm-app", "omarchy-launch-or-focus"):
             os.symlink(SHIM, os.path.join(self.dir, name))
 
     def serve(self):
@@ -59,6 +59,18 @@ class Launching(unittest.TestCase):
     def test_a_window_that_is_there_is_focused_and_nothing_started(self):
         self.assertEqual(self.run_shim("omarchy-launch-or-focus", "open-already", "gtk-launch a").returncode, 0)
         self.assertEqual(self.asked, [{"action": "focus", "pattern": "open-already"}])
+
+    def test_keyboard_layouts_are_asked_for_outside(self):
+        for command, what, words in ((("hyprctl", "-j", "devices"), "layouts", []),
+                                     (("hyprctl", "switchxkblayout", "k", "1"), "layout-set", ["k", "1"])):
+            self.asked.clear()
+            result = self.run_shim(*command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.asked, [{"action": "control", "what": what, "args": words}])
+        self.asked.clear()
+        self.run_shim("hyprctl", "--batch", "switchxkblayout a 0 ; switchxkblayout b 0")
+        self.assertEqual([request["args"] for request in self.asked], [["a", "0"], ["b", "0"]])
+        self.assertNotEqual(self.run_shim("hyprctl", "--batch", "devices; dispatch x").returncode, 0)
 
     def test_no_files_are_handed_to_an_app(self):
         for command in (("gtk-launch", "a", "/etc/passwd"), ("gtk-launch",), ("uwsm-app", "--")):

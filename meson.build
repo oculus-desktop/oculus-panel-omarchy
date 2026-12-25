@@ -34,9 +34,10 @@ constants.set_quoted('SHELL_DIR', shell_dir)
 constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
 config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
-                       'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala')
+                       'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala',
+                       'src/manager/Controls.vala')
 service_sources = files('src/manager/Main.vala', 'src/manager/Application.vala', 'src/manager/Host.vala',
-                        'src/manager/Broker.vala', 'src/manager/Controls.vala')
+                        'src/manager/Broker.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -94,6 +95,9 @@ install_subdir('third_party/omarchy-shell/Ui', install_dir: shell_dir)
 install_subdir('third_party/omarchy-shell/Commons', install_dir: shell_dir)
 install_data('host/shell/shell.qml', 'host/shell/SelectMenu.qml', 'host/shell/Tooltip.qml', install_dir: shell_dir)
 
+gnome = import('gnome')
+test_schemas = gnome.compile_schemas(build_by_default: true, depend_files: files(
+    'tests/schemas/org.gnome.settings-daemon.plugins.color.gschema.xml'))
 test(
     'config',
     executable('test-config', config_sources, files('tests/ConfigTest.vala'), dependencies: gio_deps)
@@ -101,7 +105,9 @@ test(
 
 test(
     'hyprland',
-    executable('test-hyprland', config_sources, files('tests/HyprlandTest.vala'), dependencies: gio_deps)
+    executable('test-hyprland', config_sources, files('tests/HyprlandTest.vala'), dependencies: gio_deps),
+    env: {'GSETTINGS_SCHEMA_DIR': meson.current_build_dir(), 'GSETTINGS_BACKEND': 'memory'},
+    depends: test_schemas
 )
 
 test(
@@ -135,9 +141,6 @@ test(
 
 subdir('tests/host')
 
-gnome = import('gnome')
-test_schemas = gnome.compile_schemas(build_by_default: true, depend_files: files(
-    'tests/schemas/org.gnome.settings-daemon.plugins.color.gschema.xml'))
 test('controls',
      executable('test-controls', files('src/manager/Controls.vala', 'tests/ControlsTest.vala'),
                 dependencies: gio_deps),

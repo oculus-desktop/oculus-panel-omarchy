@@ -491,7 +491,7 @@ def allow(plugin, permissions):
 def describe(permissions):
     words = {"network": "use the network", "system_monitor": "see every running program",
              "windows": "see and switch windows", "clipboard": "read what you copy",
-             "controls": "change brightness, night light, power mode and Bluetooth", "apps": "see and open your apps",
+             "controls": "change brightness, night light, power mode, keyboard layout and Bluetooth", "apps": "see and open your apps",
              "full_access": "do anything you can (no sandbox)"}
     lines = [text for flag, text in words.items() if permissions.get(flag)]
     lines += [f"{'change' if f.get('write') else 'read'} {f.get('path')}" for f in permissions.get("folders", [])]

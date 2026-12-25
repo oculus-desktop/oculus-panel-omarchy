@@ -22,6 +22,51 @@ private Json.Node parse (string json) {
 void main (string[] args) {
     Test.init (ref args);
 
+    // A layout changed by the indicator or a shortcut reaches a plugin that may change settings
+    Test.add_func ("/hyprland/layout-events", () => {
+        var dir = "";
+        try {
+            dir = DirUtils.make_tmp ("hypr-XXXXXX");
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+
+        var server = new HyprlandServer (new Desktop (), true);
+        var loop = new MainLoop ();
+        var lines = new GenericArray<string> ();
+        server.start.begin (dir, (obj, result) => {
+            try {
+                server.start.end (result);
+                var link = new SocketClient ().connect (new UnixSocketAddress (dir + "/.socket2.sock"));
+                var input = new DataInputStream (link.input_stream);
+                // Once the connection has been taken
+                Timeout.add (200, () => {
+                    var settings = new Settings ("org.gnome.desktop.input-sources");
+                    settings.set_uint ("current", settings.get_uint ("current") + 1);
+                    settings.set_value ("sources", new Variant.parsed ("[('xkb', 'fr')]"));
+                    return Source.REMOVE;
+                });
+                input.read_line_async.begin (Priority.DEFAULT, null, (o, first) => {
+                    try {
+                        lines.add (input.read_line_async.end (first));
+                        lines.add (input.read_line ());
+                    } catch (Error e) {
+                        error ("%s", e.message);
+                    }
+                    loop.quit ();
+                });
+            } catch (Error e) {
+                error ("%s", e.message);
+            }
+        });
+        var limit = Timeout.add_seconds (10, () => { error ("no event"); });
+        loop.run ();
+        Source.remove (limit);
+        server.stop ();
+        assert (lines[0] == "activelayout>>oculus-keyboard,");
+        assert (lines[1] == "configreloaded>>");
+    });
+
     Test.add_func ("/hyprland/queries", () => {
         var state = snapshot (2, 1);
         var client = parse (Hyprland.query (state, "clients")).get_array ().get_object_element (0);

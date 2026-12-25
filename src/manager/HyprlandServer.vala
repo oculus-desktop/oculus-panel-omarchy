@@ -10,14 +10,18 @@ public class PanelPlugins.HyprlandServer : Object {
     private const uint MAX_LISTENERS = 4;
 
     public Desktop desktop { get; construct; }
+    /** Whether to tell of keyboard layout changes, for a plugin that may change the computer's settings */
+    public bool layouts { get; construct; }
+
+    private Settings? input_sources;
 
     private SocketService requests = new SocketService ();
     private SocketService event_service = new SocketService ();
     private GenericArray<SocketConnection> listeners = new GenericArray<SocketConnection> ();
     private ulong events_id = 0;
 
-    public HyprlandServer (Desktop desktop) {
-        Object (desktop: desktop);
+    public HyprlandServer (Desktop desktop, bool layouts = false) {
+        Object (desktop: desktop, layouts: layouts);
     }
 
     public async void start (string dir) throws Error {
@@ -38,6 +42,13 @@ public class PanelPlugins.HyprlandServer : Object {
             return true;
         });
         events_id = desktop.events.connect (tell);
+        input_sources = layouts ? Controls.input_sources () : null;
+        if (input_sources != null) {
+            input_sources.changed.connect (on_input_changed);
+            // A setting is only watched once it has been read
+            input_sources.get_uint ("current");
+            input_sources.get_value ("sources");
+        }
 
         yield desktop.start ();
     }
@@ -52,6 +63,18 @@ public class PanelPlugins.HyprlandServer : Object {
             events_id = 0;
         }
         listeners = new GenericArray<SocketConnection> ();
+        if (input_sources != null) {
+            input_sources.changed.disconnect (on_input_changed);
+            input_sources = null;
+        }
+    }
+
+    private void on_input_changed (string key) {
+        if (key == "current") {
+            tell ({ "activelayout>>%s,".printf (Controls.KEYBOARD) });
+        } else if (key == "sources") {
+            tell ({ "configreloaded>>" });
+        }
     }
 
     private static void listen (SocketService service, string path) throws Error {

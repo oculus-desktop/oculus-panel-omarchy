@@ -121,7 +121,25 @@ def drop_options(args):
     return args
 
 
+def layout_request(words):
+    """The keyboard layouts are the computer's settings, not the compositor's: asked for outside, or None"""
+    if words[:1] == ["devices"]:
+        return control("layouts", [])
+    if words[:1] == ["switchxkblayout"]:
+        return control("layout-set", words[1:])
+    return None
+
+
 def hyprctl(args):
+    words = [arg for arg in args if arg not in ("-j", "--batch")]
+    if words and words[0].split()[:1] in (["devices"], ["switchxkblayout"]):
+        parts = words[0].split(";") if "--batch" in args else [" ".join(words)]
+        for part in parts:
+            reply = layout_request(part.split())
+            if reply is None:
+                sys.exit("hyprctl: layout commands cannot be batched with others")
+            print(reply)
+        sys.exit(0)
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if not signature:
         sys.exit("hyprctl: this plugin was not allowed to see windows")

@@ -158,6 +158,38 @@ private void test_focus () {
     assert_false (focus (string.nfill (300, 'a'), true));
 }
 
+private void test_layouts () {
+    var settings = new Settings ("org.gnome.desktop.input-sources");
+    settings.set_value ("sources", new Variant.parsed ("[('xkb', 'us'), ('ibus', 'anthy'), ('xkb', 'de+nodeadkeys')]"));
+    settings.set_strv ("xkb-options", { "compose:ralt" });
+    settings.set_uint ("current", 0);
+
+    var devices = ask ("layouts");
+    foreach (unowned var part in new string[] { "\"layout\":\"us,de\"", "\"variant\":\",nodeadkeys\"",
+                                                "\"active_layout_index\":0", "\"options\":\"compose:ralt\"" }) {
+        assert_true (part in devices);
+    }
+
+    assert_cmpstr (ask ("layout-set", { "any", "1" }), EQ, "ok");
+    assert_cmpuint (settings.get_uint ("current"), EQ, 2);
+    assert_true ("\"active_layout_index\":1" in ask ("layouts"));
+    assert_cmpstr (ask ("layout-set", { "any", "next" }), EQ, "ok");
+    assert_cmpuint (settings.get_uint ("current"), EQ, 0);
+    assert_cmpstr (ask ("layout-set", { "any", "prev" }), EQ, "ok");
+    assert_cmpuint (settings.get_uint ("current"), EQ, 2);
+    foreach (unowned var wrong in new string[] { "2", "-1", "us" }) {
+        assert_cmpstr (ask ("layout-set", { "any", wrong }), EQ, "error: no such layout");
+    }
+    assert_cmpstr (ask ("layout-set"), EQ, "error: no such layout");
+
+    // An input method has no place in the list
+    settings.set_uint ("current", 1);
+    assert_true ("\"active_layout_index\":0" in ask ("layouts"));
+    settings.set_value ("sources", new Variant.parsed ("@a(ss) []"));
+    assert_true ("\"layout\":\"\"" in ask ("layouts"));
+    assert_cmpstr (ask ("layout-set", { "any", "next" }), EQ, "error: no such layout");
+}
+
 int main (string[] args) {
     Test.init (ref args);
     test_bus = new TestDBus (NONE);
@@ -205,5 +237,6 @@ int main (string[] args) {
     Test.add_func ("/controls/profiles", test_profiles);
     Test.add_func ("/controls/bluetooth", test_bluetooth);
     Test.add_func ("/controls/focus", test_focus);
+    Test.add_func ("/controls/layouts", test_layouts);
     return Test.run ();
 }

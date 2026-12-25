@@ -4,4 +4,10 @@
     <key name="night-light-enabled" type="b"><default>false</default></key>
     <key name="night-light-temperature" type="u"><default>4000</default></key>
   </schema>
+  <schema id="org.gnome.desktop.input-sources" path="/org/gnome/desktop/input-sources/">
+    <key name="sources" type="a(ss)"><default>[]</default></key>
+    <key name="current" type="u"><default>0</default></key>
+    <key name="xkb-options" type="as"><default>[]</default></key>
+    <key name="xkb-model" type="s"><default>'pc105+inet'</default></key>
+  </schema>
 </schemalist>

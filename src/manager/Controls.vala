@@ -14,6 +14,9 @@ namespace PanelPlugins.Controls {
     private const string WINDOWS = "com.oculusdesktop.gala.DesktopIntegration";
     private const string WINDOWS_PATH = "/com/oculusdesktop/gala/DesktopIntegration";
     private const int MAX_PATTERN = 200;
+    private const string INPUT_SCHEMA = "org.gnome.desktop.input-sources";
+    /* What the Hyprland stand-in calls the one keyboard it reports */
+    public const string KEYBOARD = "oculus-keyboard";
     private const string COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color";
 
     /** The answer the command prints. `what` is the command and `arguments` its words. */
@@ -21,6 +24,12 @@ namespace PanelPlugins.Controls {
         switch (what) {
             case "brightness":
                 return yield brightness (arguments);
+            case "layouts":
+                return devices ();
+
+            case "layout-set":
+                return switch_layout (arguments);
+
             case "nightlight":
                 return nightlight (arguments);
             case "profiles-list":
@@ -59,6 +68,105 @@ namespace PanelPlugins.Controls {
             }
         }
         return false;
+    }
+
+    /** The settings the keyboard layouts are in, which gala applies; null where there are none */
+    public Settings? input_sources () {
+        var schema = SettingsSchemaSource.get_default ()?.lookup (INPUT_SCHEMA, true);
+        return schema == null ? null : new Settings (INPUT_SCHEMA);
+    }
+
+    /* The XKB layouts among the sources, with where each is among all of them. Input methods are left out. */
+    private void xkb_sources (Settings settings, out string[] names, out uint[] positions) {
+        string[] found = {};
+        uint[] at = {};
+        var sources = settings.get_value ("sources");
+        for (size_t i = 0; i < sources.n_children (); i++) {
+            string type;
+            string name;
+            sources.get_child_value (i).get ("(ss)", out type, out name);
+            if (type == "xkb") {
+                found += name;
+                at += (uint) i;
+            }
+        }
+        names = found;
+        positions = at;
+    }
+
+    private uint active_layout (Settings settings, uint[] positions) {
+        var current = settings.get_uint ("current");
+        for (int i = 0; i < positions.length; i++) {
+            if (positions[i] == current) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /** What "hyprctl -j devices" says: one keyboard, with the layouts of the settings */
+    private string devices () throws Error {
+        var settings = input_sources ();
+        if (settings == null) {
+            throw new IOError.NOT_SUPPORTED ("the keyboard layouts cannot be read here");
+        }
+
+        string[] names;
+        uint[] positions;
+        xkb_sources (settings, out names, out positions);
+        string[] layouts = {};
+        string[] variants = {};
+        foreach (unowned var name in names) {
+            var parts = name.split ("+", 2);
+            layouts += parts[0];
+            variants += parts.length > 1 ? parts[1] : "";
+        }
+
+        var builder = new Json.Builder ();
+        builder.begin_object ();
+        foreach (unowned var empty in new string[] { "mice", "tablets", "touch", "switches" }) {
+            builder.set_member_name (empty).begin_array ().end_array ();
+        }
+        builder.set_member_name ("keyboards").begin_array ().begin_object ()
+            .set_member_name ("address").add_string_value ("0x1")
+            .set_member_name ("name").add_string_value (KEYBOARD)
+            .set_member_name ("model").add_string_value (settings.get_string ("xkb-model"))
+            .set_member_name ("layout").add_string_value (string.joinv (",", layouts))
+            .set_member_name ("variant").add_string_value (string.joinv (",", variants))
+            .set_member_name ("options").add_string_value (string.joinv (",", settings.get_strv ("xkb-options")))
+            .set_member_name ("active_layout_index").add_int_value (active_layout (settings, positions))
+            .set_member_name ("active_keymap").add_string_value (
+                names.length == 0 ? "" : names[active_layout (settings, positions)])
+            .set_member_name ("capsLock").add_boolean_value (false)
+            .set_member_name ("main").add_boolean_value (true)
+            .end_object ().end_array ().end_object ();
+        return Json.to_string (builder.get_root (), false);
+    }
+
+    /** As "hyprctl switchxkblayout DEVICE next|prev|N"; there is one keyboard, so the device does not matter */
+    private string switch_layout (string[] arguments) throws Error {
+        var settings = input_sources ();
+        if (settings == null) {
+            throw new IOError.NOT_SUPPORTED ("the keyboard layouts cannot be changed here");
+        }
+
+        string[] names;
+        uint[] positions;
+        xkb_sources (settings, out names, out positions);
+        var wanted = arguments.length > 0 ? arguments[arguments.length - 1] : "";
+        var active = (int) active_layout (settings, positions);
+        int index = -1;
+        if (wanted == "next" || wanted == "prev") {
+            index = positions.length == 0 ? -1 : (active + (wanted == "next" ? 1 : positions.length - 1)) % positions.length;
+        } else if (wanted == "" || !int.try_parse (wanted, out index)) {
+            index = -1;
+        }
+        if (index < 0 || index >= positions.length) {
+            throw new IOError.INVALID_ARGUMENT ("no such layout");
+        }
+
+        settings.set_uint ("current", positions[index]);
+        return "ok";
     }
 
     private async Variant call (BusType type, string name, string path, string iface, string method,
