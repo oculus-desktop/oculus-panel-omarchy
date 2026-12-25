@@ -1,0 +1,494 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""omarchy plugin: find, install, update and remove Omarchy bar plugins. Software runs the same commands.
+
+Nothing of a plugin is run here. What is fetched is checked, copied into ~/.config/omarchy/plugins/<id> and listed in
+shell.json; the panel plugin service runs it in its sandbox.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+CATALOG_URL = "https://raw.githubusercontent.com/omacom/omarchy-plugin-marketplace/HEAD/site/catalog.json"
+STATS_URL = "https://api.omarchyplugins.com/v1/stats"
+SITE = "https://omarchyplugins.com/"
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+KINDS = {"bar-widget": "barWidget", "panel": "panel", "overlay": "overlay", "menu": "menu", "service": "service"}
+MAX_SIZE = 64 * 1024 * 1024
+MAX_AGE = 24 * 60 * 60
+LISTS = ("folders", "session_bus", "system_bus")
+FLAGS = ("network", "system_monitor", "windows", "full_access")
+
+
+class Failure(Exception):
+    pass
+
+
+def config():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def plugins_dir():
+    return config() / "omarchy" / "plugins"
+
+
+def state_file(plugin, suffix):
+    return config() / "oculus-desktop" / "panel-plugins" / f"{plugin}{suffix}"
+
+
+def check_id(plugin):
+    if not ID.match(plugin) or ".." in plugin or plugin.startswith("omarchy."):
+        raise Failure(f"not a plugin id: {plugin}")
+    return plugin
+
+
+def read_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError) as error:
+        raise Failure(f"cannot read {path}: {error}") from error
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".")
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        json.dump(value, file, indent=2)
+        file.write("\n")
+    os.replace(temporary, path)
+
+
+# --- the marketplace ---
+
+def fetch_cached(url, name, refresh):
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "oculus-panel-plugins" / name
+    if refresh or not cache.exists() or time.time() - cache.stat().st_mtime > MAX_AGE:
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "oculus-panel-plugins"})
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                data = json.load(reply)
+            write_json(cache, data)
+        except (OSError, ValueError) as error:
+            if not cache.exists():
+                raise Failure(f"cannot reach the plugin marketplace: {error}") from error
+    return read_json(cache)
+
+
+def catalog(refresh=False):
+    """The plugins that can be installed here, most copied first."""
+    data = fetch_cached(os.environ.get("OCULUS_PLUGIN_CATALOG", CATALOG_URL), "catalog.json", refresh)
+    try:
+        stats = fetch_cached(os.environ.get("OCULUS_PLUGIN_STATS", STATS_URL), "stats.json", refresh)["plugins"]
+    except (Failure, KeyError, TypeError):
+        stats = {}
+    entries = []
+    for entry in data.get("plugins", []):
+        if (not entry.get("installAvailable") or entry.get("builtIn") or entry.get("kind") in ("Bar", "Suite")
+                or not ID.match(str(entry.get("id", ""))) or not entry.get("repo")):
+            continue
+        counts = stats.get(entry["id"], {})
+        preview = entry.get("previewThumbnail") or ""
+        entries.append({
+            "id": entry["id"],
+            "name": entry.get("name") or entry["id"],
+            "description": entry.get("description", ""),
+            "author": entry.get("author", ""),
+            "license": entry.get("license", ""),
+            "repo": entry["repo"],
+            "manifest_path": entry.get("manifestPath") or "manifest.json",
+            "commit": entry.get("verificationCommit") or entry.get("listingValidatedCommit") or "",
+            "verified_commit": entry.get("verificationCommit") or "",
+            "preview": SITE + preview if preview and "://" not in preview else preview,
+            "copies": int(counts.get("copies", 0)),
+            "hearts": int(counts.get("hearts", 0)),
+            "stars": int(entry.get("stars") or 0),
+        })
+    entries.sort(key=lambda e: (e["copies"], e["hearts"], e["stars"]), reverse=True)
+    return entries
+
+
+# --- fetching and checking ---
+
+def git(*args, cwd=None):
+    protocols = "https:file" if os.environ.get("OCULUS_PLUGIN_ALLOW_FILE") else "https"
+    environment = dict(os.environ, GIT_ALLOW_PROTOCOL=protocols, GIT_TERMINAL_PROMPT="0",
+                       GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+    result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, env=environment,
+                            capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        raise Failure(f"git {args[0]} failed: {result.stderr.strip().splitlines()[-1:] or ['']}")
+    return result.stdout.strip()
+
+
+def fetch(repo, commit, into):
+    """Checks out commit, or the newest of the default branch, and returns which it is."""
+    if "://" not in repo or repo.startswith("-"):
+        raise Failure(f"not a repository address: {repo}")
+    if commit and not COMMIT.match(commit):
+        raise Failure(f"not a commit: {commit}")
+    git("init", "-q", str(into))
+    git("fetch", "-q", "--depth=1", "--no-tags", "--", repo, commit or "HEAD", cwd=into)
+    git("checkout", "-q", "--detach", "FETCH_HEAD", cwd=into)
+    return git("rev-parse", "HEAD", cwd=into)
+
+
+def validate(folder, expected_id=None):
+    """The manifest of a plugin that can run here."""
+    size = 0
+    root = folder.resolve()
+    for path in folder.rglob("*"):
+        if path.is_symlink():
+            if root not in path.resolve().parents:
+                raise Failure(f"it links outside its folder: {path.name}")
+        elif path.is_file():
+            size += path.stat().st_size
+    if size > MAX_SIZE:
+        raise Failure("it is too large")
+
+    manifest = read_json(folder / "manifest.json")
+    if not isinstance(manifest, dict):
+        raise Failure("it has no manifest.json")
+    plugin = check_id(str(manifest.get("id", "")))
+    if expected_id and plugin != expected_id:
+        raise Failure(f"its manifest says it is {plugin}, not {expected_id}")
+
+    entry_points = manifest.get("entryPoints")
+    usable = False
+    for kind, name in KINDS.items():
+        value = entry_points.get(name) if isinstance(entry_points, dict) else None
+        if value is None:
+            continue
+        target = Path(str(value))
+        if target.is_absolute() or ".." in target.parts or not (folder / target).is_file():
+            raise Failure(f"its {kind} entry is missing")
+        usable = True
+    if not usable:
+        raise Failure("Oculus has nothing to show it with (replacement bars are not supported)")
+    return manifest
+
+
+def scan(folder):
+    scanner = os.environ.get("OCULUS_PLUGIN_SCANNER", "/usr/libexec/oculus-panel-plugins")
+    result = subprocess.run([scanner, "--scan", str(folder)], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise Failure("could not check what the plugin needs")
+    return json.loads(result.stdout)
+
+
+def wants_more(new, old, granted):
+    """What a new version asks for that the old one did not and the user has not allowed."""
+    if granted.get("full_access"):
+        return {}
+    more = {}
+    for flag in FLAGS:
+        if new.get(flag) and not old.get(flag) and not granted.get(flag):
+            more[flag] = True
+    for name in LISTS:
+        have = [json.dumps(item, sort_keys=True) for item in old.get(name, []) + granted.get(name, [])]
+        extra = [item for item in new.get(name, []) if json.dumps(item, sort_keys=True) not in have]
+        if extra:
+            more[name] = extra
+    return more
+
+
+# --- shell.json ---
+
+def shell_path():
+    return config() / "omarchy" / "shell.json"
+
+
+def entry_id(entry):
+    return entry.get("id") if isinstance(entry, dict) else entry
+
+
+def load_shell():
+    shell = read_json(shell_path(), {"version": 1})
+    if not isinstance(shell, dict):
+        raise Failure("shell.json is not an object")
+    return shell
+
+
+def is_enabled(shell, plugin):
+    layout = shell.get("bar", {}).get("layout", {})
+    lists = [*layout.values(), shell.get("plugins", [])]
+    return any(entry_id(entry) == plugin for entries in lists if isinstance(entries, list) for entry in entries)
+
+
+def enable(plugin, manifest):
+    shell = load_shell()
+    if is_enabled(shell, plugin):
+        return
+    if "barWidget" in manifest.get("entryPoints", {}):
+        shell.setdefault("bar", {}).setdefault("layout", {}).setdefault("right", []).append({"id": plugin})
+    else:
+        shell.setdefault("plugins", []).append({"id": plugin})
+    write_json(shell_path(), shell)
+
+
+def disable(plugin):
+    shell = load_shell()
+    for entries in [*shell.get("bar", {}).get("layout", {}).values(), shell.get("plugins", [])]:
+        if isinstance(entries, list):
+            entries[:] = [entry for entry in entries if entry_id(entry) != plugin]
+    write_json(shell_path(), shell)
+
+
+# --- installed plugins ---
+
+def installed():
+    shell = load_shell()
+    result = []
+    for folder in sorted(plugins_dir().glob("*")):
+        if not folder.is_dir() or not ID.match(folder.name):
+            continue
+        manifest = read_json(folder / "manifest.json", {}) or {}
+        source = read_json(state_file(folder.name, ".source.json"), {}) or {}
+        result.append({
+            "id": folder.name,
+            "name": manifest.get("name") or folder.name,
+            "version": str(manifest.get("version", "")),
+            "description": manifest.get("description", ""),
+            "enabled": is_enabled(shell, folder.name),
+            "repo": source.get("repo", ""),
+            "commit": source.get("commit", ""),
+            "verified": bool(source.get("commit")) and source.get("commit") == source.get("verified_commit"),
+            "held": source.get("held", {}),
+            "wants": source.get("wants", {}),
+            "allowed": read_json(state_file(folder.name, ".json"), {}) or {},
+        })
+    return result
+
+
+def supervised():
+    """Whether a parent supervises this account: then it does not add plugins."""
+    try:
+        from gi.repository import Gio, GLib
+    except ImportError:
+        return False
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        return bus.call_sync("com.oculusdesktop.Family1", "/com/oculusdesktop/Family1", "com.oculusdesktop.Family1",
+                             "CanAsk", None, GLib.VariantType("(b)"), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+    except GLib.Error as error:
+        name = Gio.DBusError.get_remote_error(error) or ""
+        absent = name.endswith("ServiceUnknown") or error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.NOT_FOUND)
+        return not absent
+
+
+def place(source, plugin):
+    """Puts a checked folder in the plugin's place, all at once."""
+    plugins_dir().mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(dir=plugins_dir(), prefix=f".{plugin}-"))
+    shutil.copytree(source, staging / plugin, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    target = plugins_dir() / plugin
+    if target.exists():
+        os.replace(target, staging / "previous")
+    os.replace(staging / plugin, target)
+    shutil.rmtree(staging)
+
+
+def checkout(repo, commit, manifest_path, temporary, expected_id):
+    clone = Path(temporary) / "clone"
+    commit = fetch(repo, commit, clone)
+    subdir = Path(manifest_path).parent
+    if subdir.is_absolute() or ".." in subdir.parts:
+        raise Failure("bad manifest path")
+    folder = clone / subdir
+    if clone.resolve() not in [folder.resolve(), *folder.resolve().parents]:
+        raise Failure("bad manifest path")
+    return commit, folder, validate(folder, expected_id)
+
+
+def prepare(what):
+    """Where to get a plugin from: a marketplace id, or a repository address."""
+    if "://" in what:
+        return {"repo": what, "commit": "", "manifest_path": "manifest.json", "id": None, "verified_commit": ""}
+    check_id(what)
+    for entry in catalog():
+        if entry["id"] == what:
+            return entry
+    raise Failure(f"the marketplace has no plugin {what} that can be installed")
+
+
+def add(what, allow=None, ask=None):
+    if supervised():
+        raise Failure("a parent supervises this account; plugins cannot be added")
+    entry = prepare(what)
+    with tempfile.TemporaryDirectory(prefix="omarchy-plugin-") as temporary:
+        commit, folder, manifest = checkout(entry["repo"], entry["commit"], entry["manifest_path"], temporary,
+                                            entry["id"])
+        plugin = manifest["id"]
+        wants = scan(folder)
+        if allow is None:
+            allow = ask(manifest, wants) if ask else {}
+        # Permissions first: the service starts the plugin as soon as it is listed
+        write_json(state_file(plugin, ".json"), allow)
+        write_json(state_file(plugin, ".source.json"),
+                   {"repo": entry["repo"], "manifest_path": entry["manifest_path"], "commit": commit,
+                    "verified_commit": entry["verified_commit"], "wants": wants})
+        place(folder, plugin)
+        enable(plugin, manifest)
+    return plugin
+
+
+def update(plugin, approve=False):
+    """One of "current", "updated", "held" (it asks for more than before) or "local" (not from a repository)."""
+    check_id(plugin)
+    source_path = state_file(plugin, ".source.json")
+    source = read_json(source_path)
+    if not source:
+        return "local"
+    if supervised():
+        raise Failure("a parent supervises this account; plugins cannot be updated")
+    with tempfile.TemporaryDirectory(prefix="omarchy-plugin-") as temporary:
+        # The newest commit, as Omarchy updates
+        commit, folder, _manifest = checkout(source["repo"], "", source["manifest_path"], temporary, plugin)
+        if commit == source["commit"]:
+            return "current"
+        wants = scan(folder)
+        granted = read_json(state_file(plugin, ".json"), {}) or {}
+        more = wants_more(wants, source.get("wants", {}), granted)
+        if more and not approve:
+            source["held"] = {"commit": commit, "more": more}
+            write_json(source_path, source)
+            return "held"
+        if more:
+            for name, value in more.items():
+                granted[name] = granted.get(name, []) + value if name in LISTS else value
+            write_json(state_file(plugin, ".json"), granted)
+        try:
+            entry = next((e for e in catalog() if e["id"] == plugin), None)
+        except Failure:
+            entry = None
+        source.pop("held", None)
+        source.update(commit=commit, wants=wants,
+                      verified_commit=entry["verified_commit"] if entry else source.get("verified_commit", ""))
+        write_json(source_path, source)
+        place(folder, plugin)
+    return "updated"
+
+
+def remove(plugin):
+    check_id(plugin)
+    folder = plugins_dir() / plugin
+    if not folder.exists():
+        raise Failure(f"{plugin} is not installed")
+    disable(plugin)
+    if folder.is_symlink():
+        folder.unlink()
+    else:
+        shutil.rmtree(folder)
+    for suffix in (".json", ".source.json"):
+        state_file(plugin, suffix).unlink(missing_ok=True)
+
+
+def allow(plugin, permissions):
+    check_id(plugin)
+    if not (plugins_dir() / plugin).is_dir():
+        raise Failure(f"{plugin} is not installed")
+    if not isinstance(permissions, dict):
+        raise Failure("permissions are a JSON object")
+    write_json(state_file(plugin, ".json"), permissions)
+
+
+# --- the command ---
+
+def describe(permissions):
+    words = {"network": "use the network", "system_monitor": "see every running program",
+             "windows": "see and switch windows", "full_access": "do anything you can (no sandbox)"}
+    lines = [text for flag, text in words.items() if permissions.get(flag)]
+    lines += [f"{'change' if f.get('write') else 'read'} {f.get('path')}" for f in permissions.get("folders", [])]
+    lines += [f"talk to {name}" for name in permissions.get("session_bus", []) + permissions.get("system_bus", [])]
+    return lines
+
+
+def ask_on_terminal(manifest, wants):
+    lines = describe(wants)
+    if not lines or not sys.stdin.isatty():
+        return {}
+    print(f"{manifest.get('name', manifest['id'])} seems to need to:")
+    for line in lines:
+        print(f"  - {line}")
+    return wants if input("Allow this? [y/N] ").strip().lower() == "y" else {}
+
+
+def run(argv):
+    parser = argparse.ArgumentParser(prog="omarchy")
+    top = parser.add_subparsers(dest="group", required=True)
+    commands = top.add_parser("plugin").add_subparsers(dest="command", required=True)
+    for name in ("catalog", "list"):
+        command = commands.add_parser(name)
+        command.add_argument("--json", action="store_true")
+        command.add_argument("--refresh", action="store_true")
+    command = commands.add_parser("add")
+    command.add_argument("what", help="a marketplace id or a git https address")
+    command.add_argument("--allow", type=json.loads, help="permissions as JSON; asked for without it")
+    command = commands.add_parser("update")
+    command.add_argument("plugins", nargs="*")
+    command.add_argument("--approve", action="store_true", help="allow what the new version asks for")
+    command.add_argument("--json", action="store_true")
+    for name in ("remove", "enable", "disable"):
+        commands.add_parser(name).add_argument("plugin")
+    command = commands.add_parser("allow")
+    command.add_argument("plugin")
+    command.add_argument("permissions", type=json.loads)
+    args = parser.parse_args(argv)
+
+    if args.command == "catalog":
+        entries = catalog(args.refresh)
+        if args.json:
+            print(json.dumps(entries))
+        else:
+            for entry in entries:
+                print(f"{entry['id']:40} {entry['name']}")
+    elif args.command == "list":
+        if args.json:
+            print(json.dumps(installed()))
+        else:
+            for item in installed():
+                print(f"{item['id']:40} {item['version']:10} {'enabled' if item['enabled'] else 'disabled'}")
+    elif args.command == "add":
+        print(f"Added {add(args.what, args.allow, ask_on_terminal)}")
+    elif args.command == "update":
+        results = {}
+        for plugin in args.plugins or [item["id"] for item in installed()]:
+            try:
+                results[plugin] = update(plugin, args.approve)
+            except (Failure, OSError, subprocess.TimeoutExpired) as error:
+                results[plugin] = f"failed: {error}"
+        if args.json:
+            print(json.dumps(results))
+        else:
+            for plugin, result in results.items():
+                print(f"{plugin}: {result}")
+    elif args.command == "remove":
+        remove(args.plugin)
+    elif args.command == "disable":
+        disable(check_id(args.plugin))
+    elif args.command == "enable":
+        manifest = read_json(plugins_dir() / check_id(args.plugin) / "manifest.json")
+        if not manifest:
+            raise Failure(f"{args.plugin} is not installed")
+        enable(args.plugin, manifest)
+    elif args.command == "allow":
+        allow(args.plugin, args.permissions)
+
+
+if __name__ == "__main__":
+    try:
+        run(sys.argv[1:])
+    except (Failure, OSError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"omarchy: {error}")

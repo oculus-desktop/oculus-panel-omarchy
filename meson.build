@@ -73,6 +73,9 @@ configure_file(
 # For keyboard shortcuts and scripts outside the sandbox
 install_data('shims/omarchy-shell', install_dir: prefix / get_option('bindir'), install_mode: 'rwxr-xr-x')
 
+install_data('store/omarchy', install_dir: prefix / get_option('bindir'), install_mode: 'rwxr-xr-x')
+test('store', find_program('python3'), args: ['-I', files('tests/store_test.py')])
+
 # Omarchy's kit, with the host's shell on top
 install_subdir('third_party/omarchy-shell/Ui', install_dir: shell_dir)
 install_subdir('third_party/omarchy-shell/Commons', install_dir: shell_dir)

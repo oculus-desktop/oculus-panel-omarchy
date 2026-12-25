@@ -2,6 +2,12 @@
 
 Omarchy bar plugins in Wingpanel. **Not ready to ship:** nothing packages or enables this yet.
 
+## Installing
+`omarchy plugin catalog|list|add|update|remove|enable|disable|allow` (`store/omarchy`), which Software also runs. `add`
+takes a marketplace id (installed at the commit the marketplace verified, else validated) or a git https address;
+`update` takes the newest commit, as Omarchy does, and holds one that asks for more than before until `--approve`.
+Accounts a parent supervises cannot add or update plugins.
+
 ## Sandbox
 Each plugin runs in its own `bubblewrap` sandbox: `/usr` and its own folder read-only, a state folder as its home, no
 network, no D-Bus, and a Wayland security context that is granted layer-shell and `oculus_panel_attach_v1` only. More
