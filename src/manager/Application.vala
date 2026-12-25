@@ -20,14 +20,19 @@ public class PanelPlugins.Service : Object {
     private string runtime_dir;
     private GenericArray<FileMonitor> monitors = new GenericArray<FileMonitor> ();
     private uint reload_id = 0;
+    private bool allow_full_access = false;
 
-    internal void start () {
+    internal async void start () {
+        allow_full_access = yield may_have_full_access ();
+
         config_dir = Path.build_filename (Environment.get_user_config_dir (), "omarchy");
         runtime_dir = Path.build_filename (Environment.get_user_runtime_dir (), "oculus-panel-plugins");
         DirUtils.create_with_parents (runtime_dir, 0700);
         DirUtils.create_with_parents (Path.build_filename (config_dir, "plugins"), 0755);
+        var permissions_dir = Path.get_dirname (Host.permissions_path ("x"));
+        DirUtils.create_with_parents (permissions_dir, 0700);
 
-        foreach (unowned var path in new string[] { config_dir, Path.build_filename (config_dir, "plugins") }) {
+        foreach (unowned var path in new string[] { config_dir, Path.build_filename (config_dir, "plugins"), permissions_dir }) {
             try {
                 var monitor = File.new_for_path (path).monitor_directory (WATCH_MOVES);
                 monitor.changed.connect (queue_reload);
@@ -92,6 +97,30 @@ public class PanelPlugins.Service : Object {
         });
     }
 
+    private async void start_host (Host host) {
+        try {
+            yield host.start (runtime_dir, allow_full_access);
+        } catch (Error e) {
+            warning ("Could not start %s: %s", host.widget.id, e.message);
+        }
+    }
+
+    // An account a parent supervises keeps every plugin in its sandbox
+    private async bool may_have_full_access () {
+        try {
+            var bus = yield Bus.get (BusType.SYSTEM);
+            var reply = yield bus.call ("com.oculusdesktop.Family1", "/com/oculusdesktop/Family1",
+                                        "com.oculusdesktop.Family1", "CanAsk", null, new VariantType ("(b)"),
+                                        DBusCallFlags.NONE, 5000);
+            bool supervised;
+            reply.get ("(b)", out supervised);
+            return !supervised;
+        } catch (Error e) {
+            // No family service on this computer, so no supervised accounts; anything else is taken as supervised
+            return e is DBusError.SERVICE_UNKNOWN || e is IOError.NOT_FOUND;
+        }
+    }
+
     // Keeps the hosts of widgets that did not change
     private void reload () {
         var widgets = Config.load (config_dir);
@@ -101,7 +130,7 @@ public class PanelPlugins.Service : Object {
         for (uint i = 0; i < widgets.length; i++) {
             Host? host = null;
             for (uint j = 0; j < hosts.length; j++) {
-                if (hosts[j].widget.equals (widgets[i])) {
+                if (hosts[j].widget.equals (widgets[i]) && !hosts[j].permissions_changed ()) {
                     host = hosts[j];
                     different = different || i != j;
                     hosts.remove_index (j);
@@ -129,12 +158,7 @@ public class PanelPlugins.Service : Object {
                         on_popup_opened (id);
                     }
                 });
-                try {
-                    host.start (runtime_dir);
-                } catch (Error e) {
-                    warning ("Could not listen for %s: %s", id, e.message);
-                    continue;
-                }
+                start_host.begin (host);
             }
 
             next.add (host);
@@ -166,7 +190,7 @@ public class PanelPlugins.Application : GLib.Application {
 
     public override void startup () {
         base.startup ();
-        service.start ();
+        service.start.begin ();
         hold ();
         Unix.signal_add (ProcessSignal.TERM, () => {
             release ();
@@ -180,6 +204,12 @@ public class PanelPlugins.Application : GLib.Application {
     }
 
     public static int main (string[] args) {
+        // For Software: what a plugin's code seems to need
+        if (args.length == 3 && args[1] == "--scan") {
+            print ("%s\n", Scan.propose (args[2]));
+            return 0;
+        }
+
         return new Application ().run (args);
     }
 }

@@ -19,9 +19,9 @@ wl_display* display() {
 }
 
 void onGlobal(void* data, wl_registry* registry, uint32_t name, const char* interface, uint32_t version) {
-	if (std::strcmp(interface, oculus_desktop_shell_v1_interface.name) == 0 && version >= 3) {
-		*static_cast<oculus_desktop_shell_v1**>(data) = static_cast<oculus_desktop_shell_v1*>(
-		    wl_registry_bind(registry, name, &oculus_desktop_shell_v1_interface, 3)
+	if (std::strcmp(interface, oculus_panel_attach_v1_interface.name) == 0 && version >= 1) {
+		*static_cast<oculus_panel_attach_v1**>(data) = static_cast<oculus_panel_attach_v1*>(
+		    wl_registry_bind(registry, name, &oculus_panel_attach_v1_interface, 1)
 		);
 	}
 }
@@ -29,8 +29,8 @@ void onGlobal(void* data, wl_registry* registry, uint32_t name, const char* inte
 void onGlobalRemove(void* /*data*/, wl_registry* /*registry*/, uint32_t /*name*/) {}
 
 // Bound once, on a queue of its own so that the roundtrip does not dispatch Qt's events.
-oculus_desktop_shell_v1* shell() {
-	static oculus_desktop_shell_v1* bound = nullptr;
+oculus_panel_attach_v1* shell() {
+	static oculus_panel_attach_v1* bound = nullptr;
 	static bool tried = false;
 	if (tried || display() == nullptr) return bound;
 	tried = true;
@@ -54,10 +54,6 @@ oculus_desktop_shell_v1* shell() {
 }
 
 } // namespace
-
-PanelAttach::~PanelAttach() {
-	if (this->mExtras != nullptr) oculus_surface_extras_v1_destroy(this->mExtras);
-}
 
 void PanelAttach::setItem(QQuickItem* item) {
 	if (item == this->mItem) return;
@@ -89,9 +85,7 @@ void PanelAttach::attach() {
 	);
 	if (surface == nullptr || surface == this->mSurface) return;
 
-	if (this->mExtras != nullptr) oculus_surface_extras_v1_destroy(this->mExtras);
 	this->mSurface = surface;
-	this->mExtras = oculus_desktop_shell_v1_get_surface_extras(shell(), surface);
-	oculus_surface_extras_v1_attach_to_panel(this->mExtras);
+	oculus_panel_attach_v1_attach(shell(), surface);
 	wl_display_flush(display());
 }

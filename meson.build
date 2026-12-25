@@ -8,18 +8,34 @@ datadir = prefix / get_option('datadir')
 shell_dir = datadir / 'oculus-panel-omarchy' / 'shell'
 
 wingpanel_dep = dependency('wingpanel-9')
-gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-glib-1.0')]
+gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-glib-1.0'), meson.get_compiler('vala').find_library('posix')]
+
+# The launcher that puts a host behind a Wayland security context
+scanner = find_program('wayland-scanner')
+security_context = dependency('wayland-protocols').get_variable('pkgdatadir') / 'staging/security-context/security-context-v1.xml'
+executable(
+    'oculus-panel-sandbox',
+    'src/sandbox/launcher.c',
+    custom_target(output: 'security-context-v1-client-protocol.h', input: security_context,
+                  command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+    custom_target(output: 'security-context-v1-protocol.c', input: security_context,
+                  command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+    dependencies: dependency('wayland-client'),
+    install: true,
+    install_dir: libexecdir
+)
 
 constants = configuration_data()
 constants.set_quoted('HOST_PATH', libexecdir / 'oculus-panel-host')
 constants.set_quoted('SHELL_DIR', shell_dir)
+constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
 
-config_sources = files('src/manager/Config.vala')
+config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala')
 
 executable(
     'oculus-panel-plugins',
     config_sources,
-    files('src/manager/Application.vala', 'src/manager/Host.vala'),
+    files('src/manager/Application.vala', 'src/manager/Host.vala', 'src/manager/Broker.vala'),
     configure_file(input: 'src/manager/Constants.vala.in', output: '@BASENAME@', configuration: constants),
     dependencies: gio_deps,
     install: true,
@@ -50,4 +66,9 @@ install_data('host/shell/shell.qml', install_dir: shell_dir)
 test(
     'config',
     executable('test-config', config_sources, files('tests/ConfigTest.vala'), dependencies: gio_deps)
+)
+
+test(
+    'sandbox',
+    executable('test-sandbox', config_sources, files('tests/SandboxTest.vala'), dependencies: gio_deps)
 )

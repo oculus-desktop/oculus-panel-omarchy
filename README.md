@@ -1,13 +1,28 @@
 # oculus-panel-omarchy
 
-Omarchy bar plugins in Wingpanel. **Not ready to ship: plugins run with no sandbox** (Phase 2), so nothing
-packages or enables this yet.
+Omarchy bar plugins in Wingpanel. **Not ready to ship:** nothing packages or enables this yet.
+
+## Sandbox
+Each plugin runs in its own `bubblewrap` sandbox: `/usr` and its own folder read-only, a state folder as its home, no
+network, no D-Bus, and a Wayland security context that is granted layer-shell and `oculus_panel_attach_v1` only. More
+is given by `~/.config/oculus-desktop/panel-plugins/<id>.json`:
+
+    {"network": false, "system_monitor": false, "windows": false, "full_access": false,
+     "folders": [{"path": "~/.claude", "write": false}], "session_bus": [], "system_bus": []}
+
+`oculus-panel-plugins --scan <plugin folder>` proposes such a file from the code. `full_access` removes the sandbox and
+is ignored for accounts a parent supervises. Outside the sandbox a plugin can only ask the broker on its
+`broker.sock` to show a notification, open a web or mail address, or open a terminal that runs a command inside the
+same sandbox.
+
+Limits: with `network` the plugin also reaches services on localhost; with `system_monitor` it sees every process.
 
 ## Parts
 - `src/indicator`: a Wingpanel module with an empty slot per widget.
 - `src/manager`: `com.oculusdesktop.PanelPlugins`, started over D-Bus. Reads `~/.config/omarchy/shell.json` and
   `plugins/<id>/manifest.json`, runs one host per widget and talks to it over a socket in
   `$XDG_RUNTIME_DIR/oculus-panel-plugins/`.
+- `src/sandbox`: `oculus-panel-sandbox`, which sets up the security context and runs bubblewrap.
 - `host`: Quickshell at Omarchy's pinned commit plus the `Oculus.Panel` QML module, and `shell/shell.qml`.
   The host draws the widget over its slot; gala keeps that surface with the panel (`attach_to_panel`).
 - `third_party`: Quickshell `2b4501a` with the patches beside it applied (LGPL-3.0), and Omarchy 4.6.3's
@@ -19,4 +34,4 @@ packages or enables this yet.
     cmake -G Ninja -S host -B build-host -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build-host
     install -Dm755 build-host/quickshell/src/oculus-panel-host /usr/libexec/oculus-panel-host
 
-Needs a gala with `oculus_desktop_shell_v1` version 3.
+Needs a gala with the `oculus_panel_attach_v1` global.

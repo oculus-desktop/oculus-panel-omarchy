@@ -7,10 +7,9 @@
 #include <qquickitem.h>
 #include <qquickwindow.h>
 
-struct oculus_surface_extras_v1;
 struct wl_surface;
 
-/// Makes the layer surface holding `item` part of the top panel (oculus_surface_extras_v1.attach_to_panel).
+/// Makes the layer surface holding `item` part of the top panel (oculus_panel_attach_v1.attach).
 /// The request is sent after the surface has drawn, and again whenever Qt makes a new surface for the window.
 class PanelAttach: public QObject {
 	Q_OBJECT;
@@ -19,8 +18,6 @@ class PanelAttach: public QObject {
 
 public:
 	using QObject::QObject;
-	~PanelAttach() override;
-
 	[[nodiscard]] QQuickItem* item() const { return this->mItem; }
 	void setItem(QQuickItem* item);
 
@@ -34,5 +31,4 @@ private:
 	QPointer<QQuickItem> mItem;
 	QPointer<QQuickWindow> mWindow;
 	wl_surface* mSurface = nullptr;
-	oculus_surface_extras_v1* mExtras = nullptr;
 };

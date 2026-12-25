@@ -9,12 +9,23 @@ public class PanelPlugins.Host : Object {
     public signal void popup_changed (bool open);
 
     private const uint MAX_WIDTH = 2000;
+    private const uint MAX_MESSAGE = 4096;
     private const int MAX_RESTARTS = 3;
 
     private SocketService service = new SocketService ();
     private SocketConnection? connection;
     private Subprocess? process;
     private string socket_path;
+    private Sandbox.Paths paths;
+    private Permissions? permissions;
+    private string permissions_text = "";
+    private bool unconfined;
+    private Broker? broker;
+    private Subprocess? session_proxy;
+    private Subprocess? system_proxy;
+    private Cancellable cancellable = new Cancellable ();
+    // A D-Bus proxy exits when the end of its pipe that is held here closes
+    private GenericArray<UnixInputStream> proxy_pipes = new GenericArray<UnixInputStream> ();
     private string? slot_message;
     private bool popup_open = false;
     private int restarts = 0;
@@ -24,8 +35,27 @@ public class PanelPlugins.Host : Object {
         Object (widget: widget);
     }
 
-    public void start (string runtime_dir) throws Error {
-        socket_path = Path.build_filename (runtime_dir, widget.id + ".sock");
+    /**
+     * Starts the host, sandboxed unless the user gave this plugin full access and the account may do that
+     */
+    public async void start (string runtime_dir, bool allow_full_access) throws Error {
+        var config = Environment.get_user_config_dir ();
+        permissions_text = file_text (permissions_path (widget.id));
+        permissions = Permissions.load (permissions_path (widget.id));
+        unconfined = permissions.full_access && allow_full_access;
+
+        paths = new Sandbox.Paths () {
+            home = Environment.get_home_dir (),
+            runtime_dir = Environment.get_user_runtime_dir (),
+            plugin_dir = Path.build_filename (config, "omarchy", "plugins", widget.id),
+            state_dir = Path.build_filename (Environment.get_home_dir (), ".local", "state", "oculus-panel-plugins", widget.id)
+        };
+
+        var dir = Path.build_filename (runtime_dir, widget.id);
+        DirUtils.create_with_parents (dir, 0700);
+        DirUtils.create_with_parents (paths.state_dir, 0700);
+
+        socket_path = Path.build_filename (dir, "host.sock");
         FileUtils.unlink (socket_path);
         service.add_address (new UnixSocketAddress (socket_path), STREAM, DEFAULT, null, null);
         service.incoming.connect ((incoming) => {
@@ -33,15 +63,179 @@ public class PanelPlugins.Host : Object {
             return true;
         });
         service.start ();
-        spawn ();
+
+        broker = new Broker (widget.id, terminal_command);
+        broker.start (Path.build_filename (dir, "broker.sock"));
+
+        if (!unconfined) {
+            grant_wayland ();
+            if (permissions.session_bus.length > 0) {
+                session_proxy = yield start_proxy (Environment.get_variable ("DBUS_SESSION_BUS_ADDRESS"),
+                                                   Path.build_filename (dir, "bus"), permissions.session_bus);
+            }
+            if (permissions.system_bus.length > 0) {
+                system_proxy = yield start_proxy (Environment.get_variable ("DBUS_SYSTEM_BUS_ADDRESS") ??
+                                                  "unix:path=/run/dbus/system_bus_socket",
+                                                  Path.build_filename (dir, "system-bus"), permissions.system_bus);
+            }
+        }
+
+        if (!stopped) {
+            spawn ();
+        }
+    }
+
+    public bool permissions_changed () {
+        return permissions != null && file_text (permissions_path (widget.id)) != permissions_text;
+    }
+
+    private static string file_text (string path) {
+        try {
+            string text;
+            FileUtils.get_contents (path, out text);
+            return text;
+        } catch (FileError e) {
+            return "";
+        }
+    }
+
+    public static string permissions_path (string id) {
+        return Path.build_filename (Environment.get_user_config_dir (), "oculus-desktop", "panel-plugins", id + ".json");
     }
 
     public void stop () {
         stopped = true;
+        cancellable.cancel ();
         service.stop ();
         service.close ();
+        broker?.stop ();
         process?.force_exit ();
+        session_proxy?.force_exit ();
+        system_proxy?.force_exit ();
+        proxy_pipes = new GenericArray<UnixInputStream> ();
         FileUtils.unlink (socket_path);
+    }
+
+    private string app_id () {
+        return "com.oculusdesktop.PanelPlugin." + widget.id;
+    }
+
+    // Lets the sandboxed host, and nothing else about it, place layer surfaces and attach them to the panel
+    private void grant_wayland () throws Error {
+        var dir = Path.build_filename (Environment.get_user_config_dir (), "oculus-desktop", "wayland-grants");
+        DirUtils.create_with_parents (dir, 0700);
+        FileUtils.set_contents (Path.build_filename (dir, app_id () + ".desktop"),
+                                "[Desktop Entry]\nType=Application\nName=%s\n".printf (widget.id) +
+                                "X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1;oculus_panel_attach_v1;\n");
+    }
+
+    // Returns once the proxy listens
+    private async Subprocess start_proxy (string address, string socket, GenericArray<string> names) throws Error {
+        int[] ready = new int[2];
+        Unix.open_pipe (ready, Posix.FD_CLOEXEC);
+
+        var launcher = new SubprocessLauncher (NONE);
+        launcher.take_fd (ready[1], 3);
+
+        string[] argv = { "xdg-dbus-proxy", "--fd=3", address, socket, "--filter" };
+        for (uint i = 0; i < names.length; i++) {
+            argv += "--talk=" + names[i];
+        }
+
+        var proxy = launcher.spawnv (argv);
+        var stream = new UnixInputStream (ready[0], true);
+        proxy_pipes.add (stream);
+        var byte = new uint8[1];
+        if ((yield stream.read_async (byte, Priority.DEFAULT, cancellable)) != 1) {
+            throw new IOError.FAILED ("The D-Bus proxy did not start");
+        }
+        return proxy;
+    }
+
+    // The same sandbox as the host's, without its sockets: the terminal window is outside, the command is inside
+    private string[] terminal_command (string[] command) {
+        if (unconfined) {
+            return command;
+        }
+
+        var args = Sandbox.arguments (paths, permissions, widget.id);
+        args.add ("--setenv");
+        args.add ("TERM");
+        args.add ("xterm-256color");
+        args.add ("--");
+
+        string[] result = {};
+        for (uint i = 0; i < args.length; i++) {
+            result += args[i];
+        }
+        foreach (unowned var arg in command) {
+            result += arg;
+        }
+        return result;
+    }
+
+    private string[] host_command () {
+        var shell = Path.build_filename (SHELL_DIR, "shell.qml");
+        var dir = Path.get_dirname (socket_path);
+        var runtime = paths.runtime_dir;
+
+        if (unconfined) {
+            return { HOST_PATH, "-p", shell };
+        }
+
+        string[,] environment = {
+            { "OCULUS_PLUGIN_ID", widget.id },
+            { "OCULUS_PLUGIN_WIDGET", widget.widget_path },
+            { "OCULUS_PLUGIN_SERVICE", widget.service_path },
+            { "OCULUS_PLUGIN_SETTINGS", widget.settings },
+            { "OCULUS_PLUGIN_SOCKET", Path.build_filename (runtime, "host.sock") },
+            { "OCULUS_PLUGIN_BROKER", Path.build_filename (runtime, "broker.sock") },
+            { "QT_QPA_PLATFORM", "wayland" },
+            { "QT_QUICK_BACKEND", Environment.get_variable ("QT_QUICK_BACKEND") ?? "" }
+        };
+
+        var args = Sandbox.arguments (paths, permissions, widget.id);
+        // --new-session keeps plugin code from typing into a terminal the manager was started from
+        args.add ("--new-session");
+        string[,] sockets = {
+            { "wayland", "wayland-0" }, { "host.sock", "host.sock" }, { "broker.sock", "broker.sock" }
+        };
+        for (int i = 0; i < sockets.length[0]; i++) {
+            args.add ("--ro-bind");
+            args.add (Path.build_filename (dir, sockets[i, 0]));
+            args.add (Path.build_filename (runtime, sockets[i, 1]));
+        }
+        if (session_proxy != null) {
+            args.add ("--ro-bind");
+            args.add (Path.build_filename (dir, "bus"));
+            args.add (Path.build_filename (runtime, "bus"));
+            args.add ("--setenv");
+            args.add ("DBUS_SESSION_BUS_ADDRESS");
+            args.add ("unix:path=" + Path.build_filename (runtime, "bus"));
+        }
+        if (system_proxy != null) {
+            args.add ("--ro-bind");
+            args.add (Path.build_filename (dir, "system-bus"));
+            args.add ("/run/dbus/system_bus_socket");
+        }
+        args.add ("--setenv");
+        args.add ("WAYLAND_DISPLAY");
+        args.add ("wayland-0");
+        for (int i = 0; i < environment.length[0]; i++) {
+            args.add ("--setenv");
+            args.add (environment[i, 0]);
+            args.add (environment[i, 1]);
+        }
+
+        string[] result = { LAUNCHER_PATH, app_id (), Path.build_filename (dir, "wayland"), "--" };
+        for (uint i = 0; i < args.length; i++) {
+            result += args[i];
+        }
+        result += "--";
+        result += HOST_PATH;
+        result += "-p";
+        result += shell;
+        return result;
     }
 
     public void set_slot (string output, int x, int y, int height, string foreground, bool visible) {
@@ -79,16 +273,17 @@ public class PanelPlugins.Host : Object {
 
     private void spawn () {
         var launcher = new SubprocessLauncher (NONE);
-        launcher.setenv ("OCULUS_PLUGIN_ID", widget.id, true);
-        launcher.setenv ("OCULUS_PLUGIN_WIDGET", widget.widget_path, true);
-        launcher.setenv ("OCULUS_PLUGIN_SERVICE", widget.service_path, true);
-        launcher.setenv ("OCULUS_PLUGIN_SETTINGS", widget.settings, true);
-        launcher.setenv ("OCULUS_PLUGIN_SOCKET", socket_path, true);
+        if (unconfined) {
+            launcher.setenv ("OCULUS_PLUGIN_ID", widget.id, true);
+            launcher.setenv ("OCULUS_PLUGIN_WIDGET", widget.widget_path, true);
+            launcher.setenv ("OCULUS_PLUGIN_SERVICE", widget.service_path, true);
+            launcher.setenv ("OCULUS_PLUGIN_SETTINGS", widget.settings, true);
+            launcher.setenv ("OCULUS_PLUGIN_SOCKET", socket_path, true);
+            launcher.setenv ("OCULUS_PLUGIN_BROKER", Path.build_filename (Path.get_dirname (socket_path), "broker.sock"), true);
+        }
 
-        // The override is for tests, which wrap the host
-        var command = Environment.get_variable ("OCULUS_PANEL_PLUGINS_HOST") ?? HOST_PATH;
         try {
-            process = launcher.spawnv ({ command, "-p", Path.build_filename (SHELL_DIR, "shell.qml") });
+            process = launcher.spawnv (host_command ());
         } catch (Error e) {
             warning ("Could not start the host of %s: %s", widget.id, e.message);
             return;
@@ -127,11 +322,23 @@ public class PanelPlugins.Host : Object {
             send (slot_message);
         }
 
-        var input = new DataInputStream (incoming.input_stream);
+        var pending = new StringBuilder ();
+        var buffer = new uint8[1024];
         try {
-            string? line;
-            while ((line = yield input.read_line_utf8_async ()) != null) {
-                receive (line);
+            ssize_t count;
+            while ((count = yield incoming.input_stream.read_async (buffer)) > 0) {
+                pending.append_len ((string) buffer, count);
+                int end;
+                while ((end = pending.str.index_of_char ('\n')) >= 0) {
+                    receive (pending.str.substring (0, end));
+                    pending.erase (0, end + 1);
+                }
+
+                // A host that never ends its line is not to be trusted with more memory
+                if (pending.len > MAX_MESSAGE) {
+                    incoming.close ();
+                    break;
+                }
             }
         } catch (Error e) {
             debug ("%s: %s", widget.id, e.message);
