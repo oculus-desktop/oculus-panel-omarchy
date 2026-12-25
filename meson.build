@@ -59,7 +59,7 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-launch-tui', 'omarchy-launch-or-focus-tui', 'omarchy-launch-terminal', 'xdg-terminal-exec',
                 'omarchy-launch-browser', 'omarchy-launch-webapp', 'xdg-open', 'omarchy-cmd-present',
                 'omarchy-cmd-missing', 'omarchy-pkg-present', 'omarchy-pkg-missing', 'omarchy-version',
-                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'hyprctl']
+                'omarchy-menu', 'omarchy-menu-select', 'omarchy-menu-file', 'hyprctl', 'omarchy-shell']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 
@@ -69,6 +69,9 @@ configure_file(
     configuration: {'libexecdir': libexecdir},
     install_dir: datadir / 'dbus-1' / 'services'
 )
+
+# For keyboard shortcuts and scripts outside the sandbox
+install_data('shims/omarchy-shell', install_dir: prefix / get_option('bindir'), install_mode: 'rwxr-xr-x')
 
 # Omarchy's kit, with the host's shell on top
 install_subdir('third_party/omarchy-shell/Ui', install_dir: shell_dir)

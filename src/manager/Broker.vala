@@ -16,13 +16,18 @@ public class PanelPlugins.Broker : Object {
     /** The command line that runs argv in a terminal, in the plugin's sandbox */
     public delegate string[] TerminalCommand (string[] argv);
 
+    /** The plugin's own panel; it cannot name another plugin's */
+    public delegate bool ShellRequest (string method, string argument, string function);
+
     private TerminalCommand terminal_command;
+    private unowned ShellRequest shell_request;
     private SocketService service = new SocketService ();
     private HashTable<string, int64?> last = new HashTable<string, int64?> (str_hash, str_equal);
 
-    public Broker (string id, owned TerminalCommand terminal_command) {
+    public Broker (string id, owned TerminalCommand terminal_command, ShellRequest shell_request) {
         Object (id: id);
         this.terminal_command = (owned) terminal_command;
+        this.shell_request = shell_request;
     }
 
     public void start (string socket_path) throws Error {
@@ -91,6 +96,18 @@ public class PanelPlugins.Broker : Object {
 
         var request = root.get_object ();
         var action = get_string (request, "action");
+        if (action == "shell") {
+            var method = get_string (request, "method");
+            if (method != "summon" && method != "hide" && method != "toggle" && method != "call") {
+                return "unknown method";
+            }
+            if (get_string (request, "id") != id) {
+                return "only its own panel";
+            }
+            return shell_request (method, get_string (request, "payload"), get_string (request, "function")) ? null :
+                   "no panel";
+        }
+
         if (action != "notify" && action != "open-url" && action != "terminal") {
             return "unknown action";
         }

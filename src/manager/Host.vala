@@ -67,7 +67,7 @@ public class PanelPlugins.Host : Object {
         });
         service.start ();
 
-        broker = new Broker (widget.id, terminal_command);
+        broker = new Broker (widget.id, terminal_command, shell_request);
         broker.start (Path.build_filename (dir, "broker.sock"));
 
         if (!unconfined && permissions.windows) {
@@ -196,6 +196,7 @@ public class PanelPlugins.Host : Object {
             { "OCULUS_PLUGIN_ID", widget.id },
             { "OCULUS_PLUGIN_WIDGET", widget.widget_path },
             { "OCULUS_PLUGIN_SERVICE", widget.service_path },
+            { "OCULUS_PLUGIN_PANEL", widget.panel_path },
             { "OCULUS_PLUGIN_SETTINGS", widget.settings },
             { "OCULUS_PLUGIN_SOCKET", Path.build_filename (runtime, "host.sock") },
             { "OCULUS_PLUGIN_BROKER", Path.build_filename (runtime, "broker.sock") },
@@ -270,6 +271,22 @@ public class PanelPlugins.Host : Object {
         send (slot_message);
     }
 
+    /** "summon", "hide", "toggle" or "call", for the plugin's panel. Null if there is nothing to ask. */
+    public bool shell_request (string method, string argument, string function = "") {
+        if (connection == null || widget.panel_path == "" && method != "call") {
+            return false;
+        }
+
+        var builder = new Json.Builder ();
+        builder.begin_object ()
+            .set_member_name ("type").add_string_value (method)
+            .set_member_name ("payload").add_string_value (argument)
+            .set_member_name ("function").add_string_value (function)
+            .end_object ();
+        send (Json.to_string (builder.get_root (), false));
+        return true;
+    }
+
     public void close_popup () {
         if (popup_open) {
             send ("{\"type\":\"close\"}");
@@ -294,6 +311,7 @@ public class PanelPlugins.Host : Object {
             launcher.setenv ("OCULUS_PLUGIN_ID", widget.id, true);
             launcher.setenv ("OCULUS_PLUGIN_WIDGET", widget.widget_path, true);
             launcher.setenv ("OCULUS_PLUGIN_SERVICE", widget.service_path, true);
+            launcher.setenv ("OCULUS_PLUGIN_PANEL", widget.panel_path, true);
             launcher.setenv ("OCULUS_PLUGIN_SETTINGS", widget.settings, true);
             launcher.setenv ("OCULUS_PLUGIN_SOCKET", socket_path, true);
             launcher.setenv ("OCULUS_PLUGIN_BROKER", Path.build_filename (Path.get_dirname (socket_path), "broker.sock"), true);

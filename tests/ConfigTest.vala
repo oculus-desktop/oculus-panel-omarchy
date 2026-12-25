@@ -50,6 +50,21 @@ void main (string[] args) {
         }
     });
 
+    Test.add_func ("/config/panels", () => {
+        try {
+            var dir = make_config ("""{"bar":{"layout":{"right":["both"]}},"plugins":[{"id":"panel"},"both","widget-only"]}""");
+            add_plugin (dir, "both", "{\"entryPoints\":{\"barWidget\":\"Widget.qml\",\"overlay\":\"Widget.qml\"}}");
+            add_plugin (dir, "panel", "{\"entryPoints\":{\"panel\":\"Widget.qml\"}}");
+            add_plugin (dir, "widget-only", MANIFEST);
+            var widgets = PanelPlugins.Config.load (dir);
+            assert (widgets.length == 2);
+            assert (widgets[0].id == "both" && widgets[0].widget_path != "" && widgets[0].panel_path != "");
+            assert (widgets[1].id == "panel" && widgets[1].widget_path == "" && widgets[1].panel_path != "");
+        } catch (Error e) {
+            Test.fail_printf ("%s", e.message);
+        }
+    });
+
     Test.add_func ("/config/bad-files", () => {
         try {
             Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*Could not read*");

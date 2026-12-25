@@ -57,9 +57,12 @@ public class PanelPlugins.Service : Object {
     }
 
     public WidgetInfo[] list () throws Error {
-        var result = new WidgetInfo[hosts.length];
+        // Only the plugins with a place in the bar
+        WidgetInfo[] result = {};
         for (uint i = 0; i < hosts.length; i++) {
-            result[i] = { hosts[i].widget.id, hosts[i].width };
+            if (hosts[i].widget.widget_path != "") {
+                result += WidgetInfo () { id = hosts[i].widget.id, width = hosts[i].width };
+            }
         }
         return result;
     }
@@ -71,6 +74,20 @@ public class PanelPlugins.Service : Object {
                 hosts[i].set_slot (output, x, y, height, foreground, visible);
             }
         }
+    }
+
+    /** Shows, hides or toggles a plugin's panel, or calls one of its functions. False if it has none. */
+    public bool request (string id, string method, string argument, string function) throws Error {
+        if (method != "summon" && method != "hide" && method != "toggle" && method != "call") {
+            return false;
+        }
+
+        for (uint i = 0; i < hosts.length; i++) {
+            if (hosts[i].widget.id == id) {
+                return hosts[i].shell_request (method, argument, function);
+            }
+        }
+        return false;
     }
 
     public void close_popups () throws Error {

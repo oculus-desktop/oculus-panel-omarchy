@@ -81,7 +81,24 @@ def hyprctl(args):
 name = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 
-if name == "hyprctl":
+def shell(args):
+    args = [arg for arg in args if arg != "-q"]
+    own = os.environ.get("OCULUS_PLUGIN_ID")
+    if len(args) < 3 or args[0] != "shell" or args[1] not in ("summon", "hide", "toggle", "call"):
+        sys.exit(f"{name}: only shell summon, hide, toggle and call are here")
+    method, plugin, rest = args[1], args[2], args[3:]
+    if method == "call":
+        if not rest:
+            sys.exit(f"{name}: no function")
+        function, payload = rest[0], " ".join(rest[1:])
+    else:
+        function, payload = "", " ".join(rest)
+    broker({"action": "shell", "method": method, "id": plugin, "function": function, "payload": payload})
+
+
+if name == "omarchy-shell":
+    shell(args)
+elif name == "hyprctl":
     hyprctl(args)
 elif name in ("omarchy-notification-send", "notify-send"):
     notify(args)

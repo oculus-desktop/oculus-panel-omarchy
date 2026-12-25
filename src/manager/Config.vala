@@ -2,21 +2,24 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/** A bar widget that shell.json places and that is installed. */
+/** A plugin that shell.json places in the bar or enables, and that is installed. */
 public class PanelPlugins.Widget : Object {
     public string id { get; construct; }
+    /** Empty for a plugin that is not in the bar */
     public string widget_path { get; construct; }
+    /** The panel, overlay or menu it can be asked to show; empty without one */
+    public string panel_path { get; construct; }
     public string service_path { get; construct; }
     /** The layout entry without its id, as JSON */
     public string settings { get; construct; }
 
-    public Widget (string id, string widget_path, string service_path, string settings) {
-        Object (id: id, widget_path: widget_path, service_path: service_path, settings: settings);
+    public Widget (string id, string widget_path, string panel_path, string service_path, string settings) {
+        Object (id: id, widget_path: widget_path, panel_path: panel_path, service_path: service_path, settings: settings);
     }
 
     public bool equals (Widget other) {
         return id == other.id && widget_path == other.widget_path && service_path == other.service_path &&
-               settings == other.settings;
+               panel_path == other.panel_path && settings == other.settings;
     }
 }
 
@@ -24,24 +27,36 @@ public class PanelPlugins.Widget : Object {
 namespace PanelPlugins.Config {
     private const string[] SECTIONS = { "left", "centerBegin", "center", "centerEnd", "right", "tray" };
 
-    /** The widgets to show, in the order of the layout. An entry that cannot be used is left out. */
+    /**
+     * The plugins to run: those of the bar layout in its order, then those "plugins" enables. An entry that cannot be
+     * used is left out.
+     */
     public GenericArray<Widget> load (string config_dir) {
         var widgets = new GenericArray<Widget> ();
         var seen = new GenericSet<string> (str_hash, str_equal);
 
-        var layout = get_object (get_object (parse (Path.build_filename (config_dir, "shell.json")), "bar"), "layout");
-        if (layout == null) {
-            return widgets;
-        }
+        var root = parse (Path.build_filename (config_dir, "shell.json"));
+        var layout = get_object (get_object (root, "bar"), "layout");
 
         foreach (unowned var section in SECTIONS) {
-            var node = layout.get_member (section);
+            var node = layout == null ? null : layout.get_member (section);
             if (node == null || node.get_node_type () != ARRAY) {
                 continue;
             }
 
             foreach (var entry in node.get_array ().get_elements ()) {
-                var widget = load_entry (config_dir, entry);
+                var widget = load_entry (config_dir, entry, true);
+                if (widget != null && !(widget.id in seen)) {
+                    seen.add (widget.id);
+                    widgets.add (widget);
+                }
+            }
+        }
+
+        var enabled = root == null ? null : root.get_member ("plugins");
+        if (enabled != null && enabled.get_node_type () == ARRAY) {
+            foreach (var entry in enabled.get_array ().get_elements ()) {
+                var widget = load_entry (config_dir, entry, false);
                 if (widget != null && !(widget.id in seen)) {
                     seen.add (widget.id);
                     widgets.add (widget);
@@ -52,7 +67,7 @@ namespace PanelPlugins.Config {
         return widgets;
     }
 
-    private Widget? load_entry (string config_dir, Json.Node entry) {
+    private Widget? load_entry (string config_dir, Json.Node entry, bool in_bar) {
         var settings = new Json.Object ();
         string? id = null;
 
@@ -76,14 +91,18 @@ namespace PanelPlugins.Config {
         var folder = Path.build_filename (config_dir, "plugins", id);
         var manifest = parse (Path.build_filename (folder, "manifest.json"));
         var entry_points = get_object (manifest, "entryPoints");
-        var widget_path = resolve (folder, get_string (entry_points, "barWidget"));
-        if (widget_path == null) {
+        var widget_path = in_bar ? resolve (folder, get_string (entry_points, "barWidget")) : null;
+        var panel_path = resolve (folder, get_string (entry_points, "panel")) ??
+                         resolve (folder, get_string (entry_points, "overlay")) ??
+                         resolve (folder, get_string (entry_points, "menu"));
+        var service_path = resolve (folder, get_string (entry_points, "service"));
+        if (widget_path == null && (in_bar || (panel_path == null && service_path == null))) {
             return null;
         }
 
         var node = new Json.Node (OBJECT);
         node.set_object (settings);
-        return new Widget (id, widget_path, resolve (folder, get_string (entry_points, "service")) ?? "",
+        return new Widget (id, widget_path ?? "", panel_path ?? "", service_path ?? "",
                            Json.to_string (node, false));
     }
 

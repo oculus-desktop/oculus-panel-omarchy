@@ -16,15 +16,22 @@ ShellRoot {
   readonly property string pluginId: Quickshell.env("OCULUS_PLUGIN_ID")
   readonly property string widgetPath: Quickshell.env("OCULUS_PLUGIN_WIDGET")
   readonly property string servicePath: Quickshell.env("OCULUS_PLUGIN_SERVICE")
+  readonly property string panelPath: Quickshell.env("OCULUS_PLUGIN_PANEL")
   readonly property var settings: JSON.parse(Quickshell.env("OCULUS_PLUGIN_SETTINGS") || "{}")
 
   property var slot: null
   property var widget: null
+  property var panel: null
+  readonly property bool popupOpen: (widget !== null && widget.opened === true) || (panel !== null && panel.opened === true)
+  onPopupOpenChanged: send({ type: "popup", open: popupOpen })
 
   QtObject {
     id: shellApi
     property var service: null
     function serviceFor(id) { return id === root.pluginId ? service : null }
+    function summon(id, payload) { return id === root.pluginId && root.open(payload) }
+    function hide(id) { return id === root.pluginId && root.hide() }
+    function toggle(id, payload) { return id === root.pluginId && root.toggle(payload) }
   }
 
   PluginBarApi {
@@ -55,7 +62,23 @@ ShellRoot {
 
   function sendState() {
     send({ type: "width", width: widget ? Math.ceil(widget.implicitWidth) : 0 })
-    send({ type: "popup", open: widget ? widget.opened === true : false })
+    send({ type: "popup", open: popupOpen })
+  }
+
+  function open(payload) {
+    if (!panel || !panel.open) return false
+    panel.open(payload || "")
+    return true
+  }
+
+  function hide() {
+    if (!panel || !panel.close) return false
+    panel.close()
+    return true
+  }
+
+  function toggle(payload) {
+    return panel && panel.opened === true ? hide() : open(payload)
   }
 
   function receive(line) {
@@ -66,6 +89,16 @@ ShellRoot {
       slot = message
     } else if (message.type === "close") {
       if (widget && widget.close) widget.close()
+      if (panel && panel.opened === true) hide()
+    } else if (message.type === "summon") {
+      open(message.payload)
+    } else if (message.type === "hide") {
+      hide()
+    } else if (message.type === "toggle") {
+      toggle(message.payload)
+    } else if (message.type === "call") {
+      var target = panel && panel[message.function] ? panel : widget
+      if (target && typeof target[message.function] === "function") target[message.function](message.payload)
     }
   }
 
@@ -106,6 +139,16 @@ ShellRoot {
     PanelAttach { item: holder }
   }
 
+  // Omarchy sets these on the panels it makes; a panel need not declare all of them
+  function createPanel(component) {
+    var made = component.createObject(root)
+    if (!made) return null
+    var given = { shell: shellApi, service: shellApi.service, omarchyPath: Quickshell.env("OMARCHY_PATH"),
+                  manifest: { id: pluginId }, pluginId: pluginId }
+    for (var name in given) if (name in made) made[name] = given[name]
+    return made
+  }
+
   function load() {
     if (servicePath !== "") {
       var service = Qt.createComponent("file://" + servicePath)
@@ -113,6 +156,13 @@ ShellRoot {
       else console.warn("service:", service.errorString())
     }
 
+    if (panelPath !== "") {
+      var view = Qt.createComponent("file://" + panelPath)
+      if (view.status === Component.Ready) panel = createPanel(view)
+      else console.warn("panel:", view.errorString())
+    }
+
+    if (widgetPath === "") return
     var component = Qt.createComponent("file://" + widgetPath)
     if (component.status !== Component.Ready) {
       console.warn("widget:", component.errorString())
@@ -123,7 +173,6 @@ ShellRoot {
     if (!widget) return
     widget.height = Qt.binding(() => holder.height)
     widget.implicitWidthChanged.connect(sendState)
-    if (widget.openedChanged) widget.openedChanged.connect(sendState)
     sendState()
   }
 

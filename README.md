@@ -34,6 +34,10 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
 color. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
 the others, and Omarchy's menus, are not there.
 
+## Panels, overlays and menus
+A plugin with one of these is enabled by the `plugins` list of `shell.json` (or by being in the bar). Show it with
+`omarchy-shell shell toggle <id> [payload]`, which a keyboard shortcut can run. The `bar` kind is not supported.
+
 ## Hyprland
 A plugin allowed `windows` gets Hyprland's IPC sockets, answered from gala: `Quickshell.Hyprland` and `hyprctl` can
 list windows, workspaces and monitors, switch and focus, and move a window to a workspace. Anything else (Hyprland's
