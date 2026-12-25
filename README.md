@@ -8,6 +8,10 @@ takes a marketplace id (installed at the commit the marketplace verified, else v
 `update` takes the newest commit, as Omarchy does, and holds one that asks for more than before until `--approve`.
 Accounts a parent supervises cannot add or update plugins.
 
+## Look
+Plugins use Omarchy's kit, which the host themes: the desktop's light or dark style and accent color, Inter, popover
+corners and borders. A plugin that hard-codes its own colors or font keeps them.
+
 ## Sandbox
 Each plugin runs in its own `bubblewrap` sandbox: `/usr` and its own folder read-only, a state folder as its home, no
 network, no D-Bus, and a Wayland security context that is granted layer-shell and `oculus_panel_attach_v1` only. More

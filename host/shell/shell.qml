@@ -149,7 +149,15 @@ ShellRoot {
     return made
   }
 
+  // The desktop's interface font and a popover's corners, in place of Omarchy's monospace and square ones
+  function applyStyle() {
+    Commons.Style.fontFamily = "Inter"
+    Commons.Style.resolvedFontFamily = "Inter"
+    Commons.Style.cornerRadius = 9
+  }
+
   function load() {
+    applyStyle()
     if (servicePath !== "") {
       var service = Qt.createComponent("file://" + servicePath)
       if (service.status === Component.Ready) shellApi.service = service.createObject(root, { shell: shellApi })

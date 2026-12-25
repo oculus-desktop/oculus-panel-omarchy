@@ -3,8 +3,8 @@
  */
 
 /**
- * The colors.toml Omarchy's kit reads, written from the desktop's light or dark style and accent color. The kit
- * watches the file, so plugins follow a change at once.
+ * The theme files Omarchy's kit reads: colors.toml from the desktop's light or dark style and accent color, and a
+ * shell.toml that gives panels the Oculus look. The kit watches them, so plugins follow a change at once.
  */
 public class PanelPlugins.Theme : Object {
     public string dir { get; construct; }
@@ -67,6 +67,31 @@ public class PanelPlugins.Theme : Object {
         return false;
     }
 
+    /* A quiet border like a popover's, and the accent color for what is chosen or has the keyboard */
+    public const string SHELL = """[popups]
+border = "foreground"
+border-alpha = 0.18
+
+[menu]
+border = "foreground"
+border-alpha = 0.18
+selected-background = "accent"
+selected-background-alpha = 0.18
+
+[tooltip]
+border = "foreground"
+border-alpha = 0.18
+
+[controls]
+normal-border-alpha = 0.18
+selected-color = "accent"
+selected-fill-alpha = 0.22
+focus-color = "accent"
+focus-border = "accent"
+focus-border-width = 2
+focus-border-alpha = 0.8
+""";
+
     public static string colors (bool dark, string accent) {
         string[,] values = {
             { "mode", dark ? "dark" : "light" },
@@ -95,6 +120,7 @@ public class PanelPlugins.Theme : Object {
     private void write () {
         try {
             FileUtils.set_contents (Path.build_filename (dir, "colors.toml"), colors (dark, accent));
+            FileUtils.set_contents (Path.build_filename (dir, "shell.toml"), SHELL);
         } catch (FileError e) {
             warning ("Could not write the theme: %s", e.message);
         }
