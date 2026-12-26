@@ -100,7 +100,9 @@ def catalog(refresh=False):
                 or not ID.match(str(entry.get("id", ""))) or not entry.get("repo")):
             continue
         counts = stats.get(entry["id"], {})
-        preview = entry.get("previewThumbnail") or ""
+        def address(path):
+            return SITE + path if path and "://" not in path else path or ""
+
         entries.append({
             "id": entry["id"],
             "name": entry.get("name") or entry["id"],
@@ -111,7 +113,14 @@ def catalog(refresh=False):
             "manifest_path": entry.get("manifestPath") or "manifest.json",
             "commit": entry.get("verificationCommit") or entry.get("listingValidatedCommit") or "",
             "verified_commit": entry.get("verificationCommit") or "",
-            "preview": SITE + preview if preview and "://" not in preview else preview,
+            "preview": address(entry.get("previewThumbnail")),
+            "image": address(entry.get("previewImage")),
+            "second_image": address(entry.get("previewSecondaryImage")),
+            "category": entry.get("category") or "Other",
+            "tags": [str(tag) for tag in entry.get("tags") or []],
+            "version": str(entry.get("version") or ""),
+            "added": entry.get("listedAt") or "",
+            "updated": entry.get("versionUpdatedAt") or entry.get("repositoryUpdatedAt") or "",
             "copies": int(counts.get("copies", 0)),
             "hearts": int(counts.get("hearts", 0)),
             "stars": int(entry.get("stars") or 0),
