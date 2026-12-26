@@ -175,6 +175,18 @@ int main (string[] args) {
         assert_true (edit != "not a file this plugin can see");
     });
 
+    Test.add_func ("/broker/wallpaper", () => {
+        var request = "{\"action\":\"wallpaper\",\"path\":\"/x\"}";
+        assert_true (new_broker (new Requests ()).handle (request).has_prefix ("not allowed"));
+        var broker = new_broker (new Requests ());
+        broker.may_control = true;
+        assert_cmpstr (broker.handle (request), EQ, "not a file this plugin can see");
+        var other = new_broker (new Requests ());
+        other.may_control = true;
+        other.host_path = (p) => "/nonexistent.png";
+        assert_nonnull (other.handle (request));
+    });
+
     Test.add_func ("/broker/socket", () => {
         var requests = new Requests ();
         var broker = new_broker (requests);

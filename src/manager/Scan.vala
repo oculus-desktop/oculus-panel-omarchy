@@ -68,7 +68,8 @@ namespace PanelPlugins.Scan {
             .add_boolean_value (Regex.match_simple ("\\bwl-paste\\b|\\bcliphist\\b|clipboardText\\b(?!\\s*=[^=])", text))
             .set_member_name ("controls")
             .add_boolean_value (Regex.match_simple (
-                "omarchy-(brightness-display|toggle-nightlight|powerprofiles-(set|list)|bluetooth-power)\\b|switchxkblayout", text))
+                "omarchy-(brightness-display|toggle-nightlight|powerprofiles-(set|list)|bluetooth-power)\\b|switchxkblayout|" +
+                "omarchy[- ](system[- ]lock|font[- ](set|current)|theme[- ]bg[- ]set)\\b", text))
             .set_member_name ("apps")
             .add_boolean_value (Regex.match_simple ("\\bDesktopEntries\\b|\\bgtk-launch\\b|\\bgio launch\\b|\\buwsm(-| )app\\b", text))
             .set_member_name ("folders").begin_array ();

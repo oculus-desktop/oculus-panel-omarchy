@@ -21,7 +21,7 @@ class Launching(unittest.TestCase):
         self.server.bind(os.path.join(self.dir, "broker.sock"))
         self.server.listen()
         threading.Thread(target=self.serve, daemon=True).start()
-        for name in ("hyprctl", "gtk-launch", "gio", "uwsm", "uwsm-app", "omarchy-launch-or-focus"):
+        for name in ("omarchy", "omarchy-system-lock", "omarchy-font-set", "omarchy-theme-bg-set", "hyprctl", "gtk-launch", "gio", "uwsm", "uwsm-app", "omarchy-launch-or-focus"):
             os.symlink(SHIM, os.path.join(self.dir, name))
 
     def serve(self):
@@ -71,6 +71,24 @@ class Launching(unittest.TestCase):
         self.run_shim("hyprctl", "--batch", "switchxkblayout a 0 ; switchxkblayout b 0")
         self.assertEqual([request["args"] for request in self.asked], [["a", "0"], ["b", "0"]])
         self.assertNotEqual(self.run_shim("hyprctl", "--batch", "devices; dispatch x").returncode, 0)
+
+    def test_lock_font_and_wallpaper(self):
+        for command, asked in ((("omarchy-system-lock",), {"action": "control", "what": "lock", "args": []}),
+                               (("omarchy", "font", "set", "Fira", "Code"),
+                                {"action": "control", "what": "font", "args": ["Fira Code"]}),
+                               (("omarchy", "theme", "bg", "set", "/a.png"), {"action": "wallpaper", "path": "/a.png"})):
+            self.asked.clear()
+            result = self.run_shim(*command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.asked, [asked])
+
+    def test_hyprland_settings_that_hold_already_are_accepted(self):
+        for lua in ("hl.config({misc={disable_autoreload=true}})", "hl.config({ cursor = { no_warps = false } })",
+                    'hl.layer_rule({ match = { namespace = "a" }, no_anim = true, animation = "none" })'):
+            result = self.run_shim("hyprctl", "eval", lua)
+            self.assertEqual((result.returncode, result.stdout), (0, "ok\n"), lua)
+        for lua in ('hl.unbind("ALT + TAB")', "hl.config({misc={disable_autoreload=true}}) o.bind()"):
+            self.assertNotEqual(self.run_shim("hyprctl", "eval", lua).returncode, 0, lua)
 
     def test_no_files_are_handed_to_an_app(self):
         for command in (("gtk-launch", "a", "/etc/passwd"), ("gtk-launch",), ("uwsm-app", "--")):

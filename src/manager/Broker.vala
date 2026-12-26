@@ -231,7 +231,8 @@ public class PanelPlugins.Broker : Object {
         }
 
         if (action != "notify" && action != "open-url" && action != "terminal" && action != "edit" &&
-            action != "plugin" && action != "launch") {
+            action != "plugin" && action != "launch" &&
+            action != "wallpaper") {
             return "unknown action";
         }
 
@@ -295,6 +296,17 @@ public class PanelPlugins.Broker : Object {
                     } else {
                         return "no such action";
                     }
+                    return null;
+
+                case "wallpaper":
+                    if (!may_control) {
+                        return "not allowed to change the computer's settings";
+                    }
+                    var image = host_path == null ? null : host_path (get_string (request, "path"));
+                    if (image == null) {
+                        return "not a file this plugin can see";
+                    }
+                    Controls.set_wallpaper (image, id);
                     return null;
 
                 case "plugin":

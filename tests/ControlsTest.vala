@@ -40,6 +40,9 @@ private Variant? answer (string member, Variant? body) {
             told.add ("Set %s %s".printf (body.get_child_value (1).get_string (),
                                           body.get_child_value (2).get_variant ().print (false)));
             return new Variant ("()");
+        case "Lock":
+            told.add ("Lock");
+            return new Variant ("()");
         case "GetWindows":
             return new Variant.parsed (
                 "([(@t 7, {'wm-class': <'org.gnome.Notes'>, 'title': <'Shopping'>}), (@t 9, @a{sv} {})],)");
@@ -190,7 +193,48 @@ private void test_layouts () {
     assert_cmpstr (ask ("layout-set", { "any", "next" }), EQ, "error: no such layout");
 }
 
+private void test_lock_and_font () {
+    assert_cmpstr (ask ("lock"), EQ, "");
+    assert_cmpstr (last (), EQ, "Lock");
+
+    var settings = new Settings ("org.gnome.desktop.interface");
+    settings.set_string ("monospace-font-name", "Cascadia Mono 10");
+    assert_cmpstr (ask ("font"), EQ, "Cascadia Mono");
+    assert_cmpstr (ask ("font", { "Fira Code" }), EQ, "");
+    assert_cmpstr (settings.get_string ("monospace-font-name"), EQ, "Fira Code 10");
+    assert_cmpstr (ask ("font", { "x\n'; y" }), EQ, "error: not a font's name");
+    settings.set_string ("monospace-font-name", "Monospace");
+    assert_cmpstr (ask ("font"), EQ, "Monospace");
+}
+
+private void test_wallpaper () {
+    try {
+        var dir = DirUtils.make_tmp ("wall-XXXXXX");
+        FileUtils.set_contents (dir + "/a.png", "\x89PNG\r\n\x1a\n");
+        FileUtils.set_contents (dir + "/a.txt", "text");
+        Controls.set_wallpaper (dir + "/a.png", "one");
+        var settings = new Settings ("org.gnome.desktop.background");
+        assert_true (settings.get_string ("picture-uri").has_suffix ("/backgrounds/panel-plugin-one.png"));
+        assert_cmpstr (settings.get_string ("picture-options"), EQ, "zoom");
+    } catch (Error e) {
+        Test.fail_printf ("%s", e.message);
+    }
+    try {
+        var text = DirUtils.make_tmp ("wall-XXXXXX") + "/a.txt";
+        FileUtils.set_contents (text, "plain text");
+        Controls.set_wallpaper (text, "one");
+        assert_not_reached ();
+    } catch (Error e) {
+        assert_cmpstr (e.message, EQ, "not an image");
+    }
+}
+
 int main (string[] args) {
+    try {
+        Environment.set_variable ("XDG_DATA_HOME", DirUtils.make_tmp ("data-XXXXXX"), true);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
     Test.init (ref args);
     test_bus = new TestDBus (NONE);
     test_bus.up ();
@@ -224,7 +268,8 @@ int main (string[] args) {
         });
         foreach (unowned var name in new string[] { "com.oculusdesktop.gala.BrightnessManager",
                                                     "org.freedesktop.UPower.PowerProfiles", "org.freedesktop.UPower",
-                                                    "org.bluez", "com.oculusdesktop.gala.DesktopIntegration" }) {
+                                                    "org.bluez", "com.oculusdesktop.gala.DesktopIntegration",
+                                                    "org.freedesktop.login1" }) {
             server.call_sync ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                               new Variant ("(su)", name, 0), null, NONE, -1);
         }
@@ -238,5 +283,7 @@ int main (string[] args) {
     Test.add_func ("/controls/bluetooth", test_bluetooth);
     Test.add_func ("/controls/focus", test_focus);
     Test.add_func ("/controls/layouts", test_layouts);
+    Test.add_func ("/controls/lock-and-font", test_lock_and_font);
+    Test.add_func ("/controls/wallpaper", test_wallpaper);
     return Test.run ();
 }

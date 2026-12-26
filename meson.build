@@ -78,7 +78,9 @@ foreach name : ['omarchy-notification-send', 'notify-send', 'omarchy-launch-floa
                 'omarchy-menu-keybindings', 'hyprctl', 'omarchy-shell', 'omarchy-brightness-display',
                 'omarchy-toggle-nightlight', 'omarchy-powerprofiles-list', 'omarchy-powerprofiles-set',
                 'omarchy-bluetooth-power', 'omarchy-launch-editor', 'omarchy-plugin-update', 'omarchy-plugin-remove', 'gtk-launch', 'gio', 'uwsm', 'uwsm-app',
-                'omarchy-launch-or-focus']
+                'omarchy-launch-or-focus', 'omarchy', 'omarchy-system-lock', 'omarchy-font-list', 'omarchy-font-current',
+                'omarchy-font-set', 'omarchy-theme-bg-set', 'omarchy-theme-bg-switcher', 'omarchy-theme-switcher',
+                'omarchy-theme-manager']
     install_symlink(name, pointing_to: 'omarchy-shim', install_dir: bin_dir)
 endforeach
 

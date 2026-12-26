@@ -17,6 +17,9 @@ namespace PanelPlugins.Controls {
     private const string INPUT_SCHEMA = "org.gnome.desktop.input-sources";
     /* What the Hyprland stand-in calls the one keyboard it reports */
     public const string KEYBOARD = "oculus-keyboard";
+    private const string LOGIN = "org.freedesktop.login1";
+    private const string BACKGROUND_SCHEMA = "org.gnome.desktop.background";
+    private const string INTERFACE_SCHEMA = "org.gnome.desktop.interface";
     private const string COLOR_SCHEMA = "org.gnome.settings-daemon.plugins.color";
 
     /** The answer the command prints. `what` is the command and `arguments` its words. */
@@ -24,6 +27,13 @@ namespace PanelPlugins.Controls {
         switch (what) {
             case "brightness":
                 return yield brightness (arguments);
+            case "lock":
+                yield call (SYSTEM, LOGIN, "/org/freedesktop/login1/session/auto", LOGIN + ".Session", "Lock");
+                return "";
+
+            case "font":
+                return font (arguments);
+
             case "layouts":
                 return devices ();
 
@@ -167,6 +177,53 @@ namespace PanelPlugins.Controls {
 
         settings.set_uint ("current", positions[index]);
         return "ok";
+    }
+
+    private Settings settings_for (string schema_id) throws Error {
+        if (SettingsSchemaSource.get_default ()?.lookup (schema_id, true) == null) {
+            throw new IOError.NOT_SUPPORTED ("that cannot be changed here");
+        }
+        return new Settings (schema_id);
+    }
+
+    /** The monospace font's family, or sets it, keeping its size */
+    private string font (string[] arguments) throws Error {
+        var settings = settings_for (INTERFACE_SCHEMA);
+        var current = settings.get_string ("monospace-font-name");
+        var space = current.last_index_of_char (' ');
+        var sized = space > 0 && int.parse (current.substring (space + 1)) > 0;
+        if (arguments.length == 0) {
+            return sized ? current.substring (0, space) : current;
+        }
+
+        var family = arguments[0].strip ();
+        if (!Regex.match_simple ("^[\\p{L}\\p{N} ._-]{1,100}$", family)) {
+            throw new IOError.INVALID_ARGUMENT ("not a font's name");
+        }
+        settings.set_string ("monospace-font-name", sized ? family + current.substring (space) : family);
+        return "";
+    }
+
+    /** Makes a copy of an image the wallpaper, one copy for each plugin, so that it stays what was chosen */
+    public void set_wallpaper (string path, string id) throws Error {
+        var source = File.new_for_path (path);
+        var type = source.query_info (FileAttribute.STANDARD_CONTENT_TYPE, NONE).get_content_type ();
+        if (type == null || !ContentType.is_mime_type (type, "image/*")) {
+            throw new IOError.INVALID_ARGUMENT ("not an image");
+        }
+
+        var settings = settings_for (BACKGROUND_SCHEMA);
+        var folder = Path.build_filename (Environment.get_user_data_dir (), "backgrounds");
+        DirUtils.create_with_parents (folder, 0700);
+        var dot = path.last_index_of_char ('.');
+        var suffix = dot > path.last_index_of_char ('/') ? path.substring (dot) : "";
+        var copy = File.new_for_path (Path.build_filename (folder, "panel-plugin-" + id + suffix));
+        source.copy (copy, OVERWRITE);
+        settings.set_string ("picture-uri", copy.get_uri ());
+        if (settings.settings_schema.has_key ("picture-uri-dark")) {
+            settings.set_string ("picture-uri-dark", copy.get_uri ());
+        }
+        settings.set_string ("picture-options", "zoom");
     }
 
     private async Variant call (BusType type, string name, string path, string iface, string method,
