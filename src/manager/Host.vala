@@ -157,6 +157,7 @@ public class PanelPlugins.Host : Object {
         broker.may_launch = unconfined || permissions.apps;
         broker.may_see_windows = unconfined || permissions.windows;
         broker.host_path = host_path;
+        broker.emoji_path = EMOJI_PATH;
         broker.start (Path.build_filename (dir, "broker.sock"));
 
         if (!unconfined && permissions.windows) {

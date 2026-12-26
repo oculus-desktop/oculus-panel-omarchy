@@ -14,7 +14,8 @@ public class PanelPlugins.Broker : Object {
 
     public string id { get; construct; }
     /** Allowed to change brightness, night light, power mode and Bluetooth */
-    private Subprocess? emoji_picker;
+    /** The program that picks an emoji */
+    public string emoji_path { get; set; default = ""; }
     public bool may_control { get; set; }
     /** Allowed to open the computer's apps */
     public bool may_launch { get; set; }
@@ -341,18 +342,17 @@ public class PanelPlugins.Broker : Object {
     }
 
     /* What Omarchy's shell would do with its menu plugin: show a list to pick from, or open a part of the menu */
-    /* IBus's picker, which copies what is chosen. The plugin is told nothing of it. */
+    /* A window that copies what is chosen. The plugin is told nothing of it. */
     private string? pick_emoji () {
-        if (emoji_picker != null) {
-            return null;
+        if (emoji_path == "") {
+            return "no emoji picker";
         }
 
         try {
-            emoji_picker = new Subprocess (NONE, "ibus", "emoji");
+            new Subprocess (NONE, emoji_path);
         } catch (Error e) {
             return "no emoji picker";
         }
-        emoji_picker.wait_async.begin (null, () => { emoji_picker = null; });
         return null;
     }
 

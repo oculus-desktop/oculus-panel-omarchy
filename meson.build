@@ -32,6 +32,7 @@ constants = configuration_data()
 constants.set_quoted('HOST_PATH', libexecdir / 'oculus-panel-host')
 constants.set_quoted('SHELL_DIR', shell_dir)
 constants.set_quoted('LAUNCHER_PATH', libexecdir / 'oculus-panel-sandbox')
+constants.set_quoted('EMOJI_PATH', libexecdir / 'oculus-panel-emoji')
 
 config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala', 'src/manager/Sandbox.vala', 'src/manager/Scan.vala', 'src/manager/Theme.vala',
                        'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala',
@@ -45,6 +46,14 @@ executable(
     service_sources,
     configure_file(input: 'src/manager/Constants.vala.in', output: '@BASENAME@', configuration: constants),
     dependencies: gio_deps,
+    install: true,
+    install_dir: libexecdir
+)
+
+executable(
+    'oculus-panel-emoji',
+    files('src/emoji/EmojiWindow.vala', 'src/emoji/Main.vala'),
+    dependencies: [dependency('gtk4', version: '>=4.10')],
     install: true,
     install_dir: libexecdir
 )
@@ -151,6 +160,10 @@ wingpanel_test_deps = [dependency('gtk4'), dependency('graphene-gobject-1.0'), w
                        dependency('gio-2.0'), meson.get_compiler('c').find_library('m')]
 test('indicator', executable('test-indicator', files('src/indicator/Indicator.vala', 'tests/IndicatorTest.vala'),
                              dependencies: wingpanel_test_deps),
+     env: {'GTK_A11Y': 'none', 'GSK_RENDERER': 'cairo'})
+
+test('emoji', executable('test-emoji', files('src/emoji/EmojiWindow.vala', 'tests/EmojiTest.vala'),
+                         dependencies: [dependency('gtk4', version: '>=4.10')]),
      env: {'GTK_A11Y': 'none', 'GSK_RENDERER': 'cairo'})
 
 test(

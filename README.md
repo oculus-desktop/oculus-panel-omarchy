@@ -55,7 +55,8 @@ the others are not there.
 launcher, quick settings or a System Settings page. `omarchy-menu-select` shows a list to pick from, in the plugin's own
 host. A plugin cannot add to either.
 
-A plugin that asks for Omarchy's emoji picker gets IBus's, which copies what you choose. One that opens Hyprland's input,
+A plugin that asks for Omarchy's emoji picker gets GTK's emoji chooser in a window of its own, which copies what
+you choose. One that opens Hyprland's input,
 key binding or monitor file in the editor gets the matching System Settings page.
 
 ## Panels, overlays and menus

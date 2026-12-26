@@ -3,4 +3,5 @@ namespace PanelPlugins {
     public const string HOST_PATH = "@FAKE@/host";
     public const string SHELL_DIR = "/usr/share/oculus-panel-omarchy/shell";
     public const string LAUNCHER_PATH = "@FAKE@/launcher";
+    public const string EMOJI_PATH = "@FAKE@/emoji";
 }

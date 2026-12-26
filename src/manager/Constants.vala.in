@@ -2,4 +2,5 @@ namespace PanelPlugins {
     public const string HOST_PATH = @HOST_PATH@;
     public const string SHELL_DIR = @SHELL_DIR@;
     public const string LAUNCHER_PATH = @LAUNCHER_PATH@;
+    public const string EMOJI_PATH = @EMOJI_PATH@;
 }
