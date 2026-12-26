@@ -70,6 +70,12 @@ names; one allowed `apps` sees the apps the user installed (the system image's a
 them, by name only: no files or arguments of its choosing. A plugin
 can open a file it can see in the text editor, and update or remove itself.
 
+## Windows
+
+A plugin allowed to see windows lists, focuses and closes them, through `Quickshell.Hyprland` and `ToplevelManager`, which
+our copy of Quickshell feeds from the stand-in (our mutter has no window-list protocol). One also allowed `previews` shows
+pictures of them with `ScreencopyView`: gala draws them, and answers this service only. Screens cannot be captured.
+
 ## Settings and commands
 `updateEntryInline` writes a plugin's settings to its own entry of `shell.json`; inside the sandbox that file holds only
 that entry, read-only. `omarchy-shell <target> <function> ...` reaches a plugin's `IpcHandler`, from a shortcut or from

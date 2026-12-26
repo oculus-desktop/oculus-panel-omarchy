@@ -40,6 +40,9 @@ private Variant? answer (string member, Variant? body) {
             told.add ("Set %s %s".printf (body.get_child_value (1).get_string (),
                                           body.get_child_value (2).get_variant ().print (false)));
             return new Variant ("()");
+        case "GetWindowThumbnail":
+            told.add ("Thumbnail %s".printf (body.print (false)));
+            return new Variant.parsed ("(@ay [0x50, 0x4e, 0x47],)");
         case "Lock":
             told.add ("Lock");
             return new Variant ("()");
@@ -229,6 +232,22 @@ private void test_wallpaper () {
     }
 }
 
+private void test_thumbnail () {
+    var loop = new MainLoop ();
+    var picture = "";
+    Controls.thumbnail.begin (7, 5000, 1, (obj, result) => {
+        try {
+            picture = Controls.thumbnail.end (result);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        loop.quit ();
+    });
+    loop.run ();
+    assert_cmpstr (picture, EQ, "UE5H");
+    assert_cmpstr (last (), EQ, "Thumbnail (7, 1280, 16)");
+}
+
 int main (string[] args) {
     try {
         Environment.set_variable ("XDG_DATA_HOME", DirUtils.make_tmp ("data-XXXXXX"), true);
@@ -285,5 +304,6 @@ int main (string[] args) {
     Test.add_func ("/controls/layouts", test_layouts);
     Test.add_func ("/controls/lock-and-font", test_lock_and_font);
     Test.add_func ("/controls/wallpaper", test_wallpaper);
+    Test.add_func ("/controls/thumbnail", test_thumbnail);
     return Test.run ();
 }

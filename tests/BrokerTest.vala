@@ -131,6 +131,11 @@ int main (string[] args) {
         broker.may_launch = true;
         // There is no gala to ask here
         assert_true ("\"result\":\"no\"" in wait_for (path, focus));
+        var picture = "{\"action\":\"thumbnail\",\"address\":\"%s\"}";
+        assert_true ("not allowed to see" in wait_for (path, picture.printf ("0x1")));
+        broker.may_preview = true;
+        assert_true ("no such window" in wait_for (path, picture.printf ("1")));
+        assert_true ("no picture" in wait_for (path, picture.printf ("0x1")));
         broker.may_control = true;
         assert_true ("not supported on Oculus" in wait_for (path, control));
         broker.stop ();

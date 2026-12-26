@@ -14,6 +14,7 @@ namespace PanelPlugins.Controls {
     private const string WINDOWS = "com.oculusdesktop.gala.DesktopIntegration";
     private const string WINDOWS_PATH = "/com/oculusdesktop/gala/DesktopIntegration";
     private const int MAX_PATTERN = 200;
+    private const int MAX_PICTURE = 1280;
     private const string INPUT_SCHEMA = "org.gnome.desktop.input-sources";
     /* What the Hyprland stand-in calls the one keyboard it reports */
     public const string KEYBOARD = "oculus-keyboard";
@@ -224,6 +225,13 @@ namespace PanelPlugins.Controls {
             settings.set_string ("picture-uri-dark", copy.get_uri ());
         }
         settings.set_string ("picture-options", "zoom");
+    }
+
+    /** A window's picture as PNG, in base64, no larger than asked for. Gala answers this service only. */
+    public async string thumbnail (uint64 uid, int width, int height) throws Error {
+        var reply = yield call (SESSION, WINDOWS, WINDOWS_PATH, WINDOWS, "GetWindowThumbnail",
+                                new Variant ("(tii)", uid, width.clamp (16, MAX_PICTURE), height.clamp (16, MAX_PICTURE)));
+        return Base64.encode (reply.get_child_value (0).get_data_as_bytes ().get_data ());
     }
 
     private async Variant call (BusType type, string name, string path, string iface, string method,

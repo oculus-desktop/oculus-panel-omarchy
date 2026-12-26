@@ -1,6 +1,7 @@
 qt_add_library(quickshell-wayland-toplevel-management STATIC
 	wlr_toplevel.cpp
 	qml.cpp
+	oculus.cpp
 )
 
 qt_add_qml_module(quickshell-wayland-toplevel-management
@@ -19,7 +20,7 @@ install_qml_module(quickshell-wayland-toplevel-management)
 wl_proto(wlp-foreign-toplevel wlr-foreign-toplevel-management-unstable-v1 "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(quickshell-wayland-toplevel-management PRIVATE
-	Qt::Quick Qt::WaylandClient Qt::WaylandClientPrivate wayland-client
+	Qt::Quick Qt::Network Qt::WaylandClient Qt::WaylandClientPrivate wayland-client
 	wlp-foreign-toplevel
 )
 

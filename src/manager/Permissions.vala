@@ -22,6 +22,8 @@ public class PanelPlugins.Permissions : Object {
     public bool windows { get; set; }
     /** Read what was copied elsewhere; copying needs no permission */
     public bool clipboard { get; set; }
+    /** See pictures of open windows */
+    public bool previews { get; set; }
     public bool full_access { get; set; }
     /** Change brightness, night light, power mode and Bluetooth */
     public bool controls { get; set; }
@@ -73,6 +75,7 @@ public class PanelPlugins.Permissions : Object {
         system_monitor = get_bool (root, "system_monitor");
         windows = get_bool (root, "windows");
         clipboard = get_bool (root, "clipboard");
+        previews = get_bool (root, "previews");
         full_access = get_bool (root, "full_access");
         controls = get_bool (root, "controls");
         apps = get_bool (root, "apps");

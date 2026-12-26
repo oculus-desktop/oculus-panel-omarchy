@@ -29,6 +29,16 @@ HyprlandToplevel::HyprlandToplevel(HyprlandIpc* ipc): QObject(ipc), ipc(ipc) {
 		return this->ipc->bindableActiveToplevel().value() == this;
 	});
 
+	// Oculus: the handle is found by address, and may appear after this does
+	if (OculusWindows::inSandbox()) {
+		QObject::connect(
+		    ToplevelManager::instance()->toplevels(),
+		    &UntypedObjectModel::valuesChanged,
+		    this,
+		    &HyprlandToplevel::waylandHandleChanged
+		);
+	}
+
 	QObject::connect(
 	    this,
 	    &HyprlandToplevel::activatedChanged,
@@ -39,6 +49,12 @@ HyprlandToplevel::HyprlandToplevel(HyprlandIpc* ipc): QObject(ipc), ipc(ipc) {
 
 HyprlandToplevel::HyprlandToplevel(HyprlandIpc* ipc, Toplevel* toplevel): HyprlandToplevel(ipc) {
 	this->mWaylandHandle = toplevel->implHandle();
+	if (!this->mWaylandHandle) {
+		this->setAddress(toplevel->oculusAddress());
+		if (auto* known = ipc->findToplevelByAddress(this->mAddress, false)) this->setHyprlandHandle(known);
+		return;
+	}
+
 	auto* instance = HyprlandToplevelMappingManager::instance();
 	auto addr = instance->getToplevelAddress(this->mWaylandHandle);
 
@@ -114,6 +130,8 @@ void HyprlandToplevel::setAddress(quint64 address) {
 }
 
 Toplevel* HyprlandToplevel::waylandHandle() {
+	if (OculusWindows::inSandbox()) return ToplevelManager::instance()->forAddress(this->mAddress);
+
 	return ToplevelManager::instance()->forImpl(this->mWaylandHandle);
 }
 

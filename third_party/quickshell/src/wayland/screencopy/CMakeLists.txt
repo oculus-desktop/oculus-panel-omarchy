@@ -34,6 +34,7 @@ target_include_directories(quickshell-wayland-screencopy PRIVATE ${CMAKE_CURRENT
 target_link_libraries(quickshell-wayland-screencopy PRIVATE
 	Qt::Quick Qt::WaylandClient Qt::WaylandClientPrivate wayland-client
 	quickshell-wayland-buffer
+	quickshell-wayland-toplevel-management
 	${SCREENCOPY_MODULES}
 )
 

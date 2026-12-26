@@ -55,6 +55,10 @@ public class PanelPlugins.Desktop : Object {
                 method = "FocusWindow";
                 parameters = new Variant ("(t)", action.uid);
                 break;
+            case CLOSE_WINDOW:
+                method = "CloseWindow";
+                parameters = new Variant ("(t)", action.uid);
+                break;
             case MOVE_WINDOW:
                 method = "MoveWindowToWorkspace";
                 parameters = new Variant ("(ti)", action.uid, action.workspace);

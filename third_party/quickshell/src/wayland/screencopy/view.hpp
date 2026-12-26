@@ -1,6 +1,8 @@
 #pragma once
 
+#include <qimage.h>
 #include <qobject.h>
+#include <qtimer.h>
 #include <qproperty.h>
 #include <qqmlintegration.h>
 #include <qquickitem.h>
@@ -93,6 +95,15 @@ private:
 	Q_OBJECT_BINDABLE_PROPERTY(ScreencopyView, QSizeF, bConstraintSize, &ScreencopyView::constraintSizeChanged);
 	Q_OBJECT_BINDABLE_PROPERTY(ScreencopyView, QSizeF, bImplicitSize, &ScreencopyView::updateImplicitSize);
 	// clang-format on
+
+	// Oculus: a picture of a window in place of a stream of its buffers
+	[[nodiscard]] quint64 oculusAddress() const;
+	void fetchPicture();
+
+	QImage mPicture;
+	bool mPictureChanged = false;
+	bool mFetching = false;
+	QTimer mPictureTimer;
 
 	QObject* mCaptureSource = nullptr;
 	bool mPaintCursors = false;

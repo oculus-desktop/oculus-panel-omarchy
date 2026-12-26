@@ -73,6 +73,14 @@ void main (string[] args) {
         assert (lines[1] == "configreloaded>>");
     });
 
+    Test.add_func ("/hyprland/close", () => {
+        var state = snapshot (1, 0);
+        var action = Hyprland.dispatch (state, "closewindow address:0x2a");
+        assert (action.kind == Hyprland.ActionKind.CLOSE_WINDOW && action.uid == 0x2a);
+        assert (Hyprland.dispatch (state, "closewindow address:0x99") == null);
+        new Desktop ().perform (action);
+    });
+
     Test.add_func ("/hyprland/queries", () => {
         var state = snapshot (2, 1);
         var client = parse (Hyprland.query (state, "clients")).get_array ().get_object_element (0);

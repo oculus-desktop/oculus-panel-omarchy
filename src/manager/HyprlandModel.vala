@@ -49,7 +49,8 @@ namespace PanelPlugins.Hyprland {
         NONE,
         ACTIVATE_WORKSPACE,
         FOCUS_WINDOW,
-        MOVE_WINDOW
+        MOVE_WINDOW,
+        CLOSE_WINDOW
     }
 
     /** What a dispatch asks of the desktop */
@@ -213,6 +214,10 @@ namespace PanelPlugins.Hyprland {
 
             case "focuswindow":
                 action.kind = FOCUS_WINDOW;
+                return parse_window (state, argument, out action.uid) ? action : null;
+
+            case "closewindow":
+                action.kind = CLOSE_WINDOW;
                 return parse_window (state, argument, out action.uid) ? action : null;
 
             case "movetoworkspace":

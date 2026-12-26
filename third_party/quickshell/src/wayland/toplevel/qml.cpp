@@ -1,5 +1,6 @@
 #include "qml.hpp"
 
+#include <qguiapplication.h>
 #include <qlist.h>
 #include <qobject.h>
 #include <qtmetamacros.h>
@@ -34,20 +35,43 @@ void Toplevel::onClosed() {
 	delete this;
 }
 
-void Toplevel::activate() { this->handle->activate(); }
-void Toplevel::close() { this->handle->close(); }
-
-QString Toplevel::appId() const { return this->handle->appId(); }
-QString Toplevel::title() const { return this->handle->title(); }
-
-Toplevel* Toplevel::parent() const {
-	return ToplevelManager::instance()->forImpl(this->handle->parent());
+void Toplevel::update(const OculusWindow& window) {
+	auto old = this->window;
+	this->window = window;
+	if (old.appId != window.appId) emit this->appIdChanged();
+	if (old.title != window.title) emit this->titleChanged();
+	if (old.activated != window.activated) emit this->activatedChanged();
 }
 
-bool Toplevel::activated() const { return this->handle->activated(); }
+void Toplevel::activate() {
+	if (this->handle) this->handle->activate();
+	else OculusWindows::dispatch("focuswindow address:0x" + QString::number(this->window.address, 16));
+}
+
+void Toplevel::close() {
+	if (this->handle) this->handle->close();
+	else OculusWindows::dispatch("closewindow address:0x" + QString::number(this->window.address, 16));
+}
+
+QString Toplevel::appId() const { return this->handle ? this->handle->appId() : this->window.appId; }
+QString Toplevel::title() const { return this->handle ? this->handle->title() : this->window.title; }
+
+Toplevel* Toplevel::parent() const {
+	return this->handle ? ToplevelManager::instance()->forImpl(this->handle->parent()) : nullptr;
+}
+
+bool Toplevel::activated() const { return this->handle ? this->handle->activated() : this->window.activated; }
 
 QList<QuickshellScreenInfo*> Toplevel::screens() const {
 	QList<QuickshellScreenInfo*> screens;
+
+	if (!this->handle) {
+		// Which monitor a window is on is not told: it is offered to each
+		for (auto* screen: QGuiApplication::screens()) {
+			screens.push_back(QuickshellTracked::instance()->screenInfo(screen));
+		}
+		return screens;
+	}
 
 	for (auto* screen: this->handle->visibleScreens.screens()) {
 		screens.push_back(QuickshellTracked::instance()->screenInfo(screen));
@@ -56,21 +80,29 @@ QList<QuickshellScreenInfo*> Toplevel::screens() const {
 	return screens;
 }
 
-bool Toplevel::maximized() const { return this->handle->maximized(); }
-void Toplevel::setMaximized(bool maximized) { this->handle->setMaximized(maximized); }
+bool Toplevel::maximized() const { return this->handle && this->handle->maximized(); }
+void Toplevel::setMaximized(bool maximized) {
+	if (this->handle) this->handle->setMaximized(maximized);
+}
 
-bool Toplevel::minimized() const { return this->handle->minimized(); }
-void Toplevel::setMinimized(bool minimized) { this->handle->setMinimized(minimized); }
+bool Toplevel::minimized() const { return this->handle && this->handle->minimized(); }
+void Toplevel::setMinimized(bool minimized) {
+	if (this->handle) this->handle->setMinimized(minimized);
+}
 
-bool Toplevel::fullscreen() const { return this->handle->fullscreen(); }
-void Toplevel::setFullscreen(bool fullscreen) { this->handle->setFullscreen(fullscreen); }
+bool Toplevel::fullscreen() const { return this->handle && this->handle->fullscreen(); }
+void Toplevel::setFullscreen(bool fullscreen) {
+	if (this->handle) this->handle->setFullscreen(fullscreen);
+}
 
 void Toplevel::fullscreenOn(QuickshellScreenInfo* screen) {
 	auto* qscreen = screen != nullptr ? screen->screen : nullptr;
-	this->handle->fullscreenOn(qscreen);
+	if (this->handle) this->handle->fullscreenOn(qscreen);
 }
 
 void Toplevel::setRectangle(QObject* window, QRect rect) {
+	if (!this->handle) return;
+
 	auto* proxyWindow = ProxyWindowBase::forObject(window);
 
 	if (proxyWindow != this->rectWindow) {
@@ -113,6 +145,11 @@ void Toplevel::onRectangleProxyDestroyed() {
 }
 
 ToplevelManager::ToplevelManager() {
+	if (OculusWindows::inSandbox()) {
+		new OculusWindows([this](const QList<OculusWindow>& windows) { this->sync(windows); }, this);
+		return;
+	}
+
 	auto* manager = wlr::ToplevelManager::instance();
 
 	QObject::connect(
@@ -138,6 +175,44 @@ Toplevel* ToplevelManager::forImpl(wlr::ToplevelHandle* impl) const {
 }
 
 ObjectModel<Toplevel>* ToplevelManager::toplevels() { return &this->mToplevels; }
+
+Toplevel* ToplevelManager::forAddress(quint64 address) const {
+	for (auto* toplevel: this->mToplevels.valueList()) {
+		if (!toplevel->handle && toplevel->window.address == address) return toplevel;
+	}
+
+	return nullptr;
+}
+
+void ToplevelManager::sync(const QList<OculusWindow>& windows) {
+	auto there = [&windows](quint64 address) {
+		for (const auto& window: windows) {
+			if (window.address == address) return true;
+		}
+		return false;
+	};
+
+	const auto known = this->mToplevels.valueList();
+	for (auto* toplevel: known) {
+		if (there(toplevel->window.address)) continue;
+		emit toplevel->closed();
+		if (toplevel == this->mActiveToplevel) this->setActiveToplevel(nullptr);
+		this->mToplevels.removeObject(toplevel);
+		toplevel->deleteLater();
+	}
+
+	for (const auto& window: windows) {
+		auto* toplevel = this->forAddress(window.address);
+		if (toplevel) {
+			toplevel->update(window);
+		} else {
+			toplevel = new Toplevel(window, this);
+			QObject::connect(toplevel, &Toplevel::activatedChanged, this, &ToplevelManager::onToplevelActiveChanged);
+			if (toplevel->activated()) this->setActiveToplevel(toplevel);
+			this->mToplevels.insertObject(toplevel);
+		}
+	}
+}
 
 void ToplevelManager::onToplevelReady(wlr::ToplevelHandle* handle) {
 	auto* toplevel = new Toplevel(handle, this);

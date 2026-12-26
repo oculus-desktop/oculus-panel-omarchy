@@ -21,6 +21,8 @@ public class PanelPlugins.Broker : Object {
     public bool may_launch { get; set; }
     /** Allowed to see windows, and so to find one by its title */
     public bool may_see_windows { get; set; }
+    /** Allowed pictures of open windows */
+    public bool may_preview { get; set; }
     /** The file on the computer behind a path in the sandbox, or null if the plugin cannot see it */
     public delegate string? HostPath (string path);
     public HostPath? host_path { private get; owned set; }
@@ -91,6 +93,8 @@ public class PanelPlugins.Broker : Object {
                 yield call_target (request, out error, out result);
             } else if (action == "control") {
                 yield control (request, out error, out result);
+            } else if (action == "thumbnail") {
+                yield thumbnail (request, out error, out result);
             } else if (action == "focus") {
                 yield focus (request, out error, out result);
             } else {
@@ -169,6 +173,31 @@ public class PanelPlugins.Broker : Object {
             }
         } catch (Error e) {
             debug ("%s: %s", id, e.message);
+        }
+    }
+
+    private async void thumbnail (Json.Object request, out string? error, out string? result) {
+        error = null;
+        result = null;
+        if (!may_preview) {
+            error = "not allowed to see windows' contents";
+            return;
+        }
+
+        uint64 uid = 0;
+        var address = get_string (request, "address");
+        if (!address.has_prefix ("0x") || !uint64.try_parse (address.substring (2), out uid, null, 16)) {
+            error = "no such window";
+            return;
+        }
+
+        try {
+            var width = request.get_int_member_with_default ("width", 480);
+            var height = request.get_int_member_with_default ("height", 300);
+            result = yield Controls.thumbnail (uid, (int) width, (int) height);
+        } catch (Error e) {
+            debug ("%s: %s", id, e.message);
+            error = "no picture";
         }
     }
 

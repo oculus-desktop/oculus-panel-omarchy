@@ -3,6 +3,8 @@
 #include <qnamespace.h>
 #include <qobject.h>
 #include <qqmlinfo.h>
+#include <qquickwindow.h>
+#include <qsgsimpletexturenode.h>
 #include <qquickitem.h>
 #include <qsize.h>
 #include <qtmetamacros.h>
@@ -10,10 +12,16 @@
 #include "../buffer/manager.hpp"
 #include "../buffer/qsg.hpp"
 #include "manager.hpp"
+#include "../toplevel/qml.hpp"
 
 namespace qs::wayland::screencopy {
 
 ScreencopyView::ScreencopyView(QQuickItem* parent): QQuickItem(parent) {
+	// A live view of a window is a new picture each second, while it is seen
+	this->mPictureTimer.setInterval(1000);
+	QObject::connect(&this->mPictureTimer, &QTimer::timeout, this, [this]() {
+		if (this->mLive && this->isVisible()) this->fetchPicture();
+	});
 	this->bImplicitSize.setBinding([this] {
 		auto constraint = this->bConstraintSize.value();
 		auto size = this->bSourceSize.value().toSizeF();
@@ -75,8 +83,41 @@ void ScreencopyView::setLive(bool live) {
 	emit this->liveChanged();
 }
 
+quint64 ScreencopyView::oculusAddress() const {
+	auto* source = qobject_cast<toplevel::Toplevel*>(this->mCaptureSource);
+	return source ? source->oculusAddress() : 0;
+}
+
+void ScreencopyView::fetchPicture() {
+	auto address = this->oculusAddress();
+	if (address == 0 || this->mFetching) return;
+	this->mFetching = true;
+
+	// Enough for the size it is shown at
+	auto scale = this->window() ? this->window()->effectiveDevicePixelRatio() : 1.0;
+	auto size = this->bConstraintSize.value().isEmpty() ? QSizeF(this->width(), this->height())
+	                                                    : this->bConstraintSize.value();
+	size = size.isEmpty() ? QSizeF(480, 300) : size * scale;
+
+	toplevel::OculusWindows::picture(address, size.toSize(), this, [this, address](const QImage& picture) {
+		this->mFetching = false;
+		if (address != this->oculusAddress() || picture.isNull()) return;
+		this->mPicture = picture;
+		this->mPictureChanged = true;
+		this->setFlag(QQuickItem::ItemHasContents);
+		this->bSourceSize = picture.size();
+		this->bHasContent = true;
+		this->update();
+	});
+}
+
 void ScreencopyView::createContext() {
 	this->destroyContext(false);
+	if (this->oculusAddress() != 0) {
+		this->fetchPicture();
+		this->mPictureTimer.start();
+		return;
+	}
 	this->context = ScreencopyManager::createContext(this->mCaptureSource, this->mPaintCursors);
 
 	if (!this->context) {
@@ -104,7 +145,10 @@ void ScreencopyView::createContext() {
 }
 
 void ScreencopyView::destroyContext(bool update) {
-	auto hadContext = this->context != nullptr;
+	auto hadContext = this->context != nullptr || !this->mPicture.isNull();
+	this->mPictureTimer.stop();
+	this->mPicture = QImage();
+	this->mFetching = false;
 	delete this->context;
 	this->context = nullptr;
 	this->bHasContent = false;
@@ -113,7 +157,8 @@ void ScreencopyView::destroyContext(bool update) {
 }
 
 void ScreencopyView::captureFrame() {
-	if (this->context) this->context->captureFrame();
+	if (this->oculusAddress() != 0) this->fetchPicture();
+	else if (this->context) this->context->captureFrame();
 	else qmlWarning(this) << "Cannot capture frame, as no recording context is ready.";
 }
 
@@ -132,6 +177,12 @@ void ScreencopyView::onFrameCaptured() {
 
 void ScreencopyView::componentComplete() {
 	this->QQuickItem::componentComplete();
+
+	// Pictures need none of the graphics buffers
+	if (toplevel::OculusWindows::inSandbox()) {
+		this->onBuffersReady();
+		return;
+	}
 
 	auto* bufManager = buffer::WlBufferManager::instance();
 	if (!bufManager->isReady()) {
@@ -154,6 +205,22 @@ void ScreencopyView::onBuffersReady() {
 }
 
 QSGNode* ScreencopyView::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* /*unused*/) {
+	if (!this->mPicture.isNull()) {
+		auto* node = static_cast<QSGSimpleTextureNode*>(oldNode); // NOLINT
+		if (!node) {
+			node = new QSGSimpleTextureNode();
+			node->setOwnsTexture(true);
+			this->mPictureChanged = true;
+		}
+		if (this->mPictureChanged) {
+			node->setTexture(this->window()->createTextureFromImage(this->mPicture));
+			this->mPictureChanged = false;
+		}
+		node->setRect(this->boundingRect());
+		node->setFiltering(QSGTexture::Linear);
+		return node;
+	}
+
 	if (!this->context || !this->bHasContent) {
 		delete oldNode;
 		this->setFlag(QQuickItem::ItemHasContents, false);

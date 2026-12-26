@@ -62,7 +62,9 @@ namespace PanelPlugins.Scan {
             .set_member_name ("system_monitor")
             .add_boolean_value (Regex.match_simple ("/proc/\\[0-9|/proc/\\$|\\bps -|\\bps aux\\b", text))
             .set_member_name ("windows")
-            .add_boolean_value (Regex.match_simple ("\\bhyprctl\\b|Quickshell\\.Hyprland", text))
+            .add_boolean_value (Regex.match_simple ("\\bhyprctl\\b|Quickshell\\.Hyprland|\\bToplevelManager\\b", text))
+            .set_member_name ("previews")
+            .add_boolean_value (Regex.match_simple ("\\bScreencopyView\\b", text))
             .set_member_name ("clipboard")
             // Setting Quickshell.clipboardText is copying, which needs nothing
             .add_boolean_value (Regex.match_simple ("\\bwl-paste\\b|\\bcliphist\\b|clipboardText\\b(?!\\s*=[^=])", text))
