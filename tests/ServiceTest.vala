@@ -466,7 +466,14 @@ private void test_settings (FakeHost alpha) {
     alpha.send ("{\"type\":\"settings\",\"settings\":{\"n\":1}}");
     alpha.send ("{\"type\":\"settings\",\"settings\":{\"n\":2}}");
     wait_until (() => "\"n\" : 2" in slurp (config ("omarchy/shell.json")), "the settings");
-    wait_until (() => "\"n\" : 2" in slurp (runtime ("alpha/shell.json")), "the plugin's copy");
+    var copy = Path.build_filename (Environment.get_home_dir (), ".local/state/oculus-panel-plugin-config/alpha/shell.json");
+    wait_until (() => "\"n\" : 2" in slurp (copy), "the plugin's copy");
+
+    // A plugin that swaps in its own file: its entry is saved, and a link is not read
+    save (copy + ".new", "{\"bar\":{\"layout\":{\"right\":[{\"id\":\"alpha\",\"n\":3},{\"id\":\"beta\",\"n\":9}]}}}");
+    FileUtils.rename (copy + ".new", copy);
+    wait_until (() => "\"n\" : 3" in slurp (config ("omarchy/shell.json")), "what the plugin wrote");
+    assert_false ("\"n\" : 9" in slurp (config ("omarchy/shell.json")));
 
     // A changed permission restarts that plugin; a removed one goes
     permissions ("alpha", "{\"network\":true}");

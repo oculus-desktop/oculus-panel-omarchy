@@ -90,6 +90,12 @@ void main (string[] args) {
             assert (!PanelPlugins.Config.save_settings (dir, "a", settings));
             assert (!PanelPlugins.Config.save_settings (dir, "absent", settings));
 
+            var written = PanelPlugins.Config.own_settings ("{\"plugins\":[{\"id\":\"a\",\"mode\":\"w\"}]}", "a");
+            assert_cmpstr (written.get_string_member ("mode"), EQ, "w");
+            foreach (unowned var none in new string[] { "", "3", "{", "{\"plugins\":[\"a\"]}", "{\"plugins\":[{\"id\":\"b\"}]}" }) {
+                assert_null (PanelPlugins.Config.own_settings (none, "a"));
+            }
+
             var own = PanelPlugins.Config.own_shell_json (dir, "a");
             assert ("\"z\"" in own && !("secret" in own) && !("other" in own));
             string whole;

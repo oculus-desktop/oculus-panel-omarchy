@@ -194,6 +194,36 @@ namespace PanelPlugins.Config {
         return Json.to_string (node, true);
     }
 
+    /** The settings a plugin wrote into its copy of shell.json, or null if it has no entry there */
+    public Json.Object? own_settings (string json, string id) {
+        var parser = new Json.Parser ();
+        try {
+            parser.load_from_data (json);
+        } catch (Error e) {
+            return null;
+        }
+        var node = parser.get_root ();
+        if (node == null || node.get_node_type () != OBJECT) {
+            return null;
+        }
+
+        var root = node.get_object ();
+        var layout = get_object (get_object (root, "bar"), "layout");
+        Json.Array[] places = {};
+        foreach (unowned var section in SECTIONS) {
+            places += own_entries (layout, section, id);
+        }
+        places += own_entries (root, "plugins", id);
+        foreach (unowned var entries in places) {
+            foreach (var entry in entries.get_elements ()) {
+                if (entry.get_node_type () == OBJECT) {
+                    return entry.get_object ();
+                }
+            }
+        }
+        return null;
+    }
+
     private Json.Array own_entries (Json.Object? parent, string name, string id) {
         var found = new Json.Array ();
         var node = parent == null ? null : parent.get_member (name);

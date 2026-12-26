@@ -8,8 +8,8 @@ namespace PanelPlugins.Sandbox {
         public string home;
         public string runtime_dir;
         public string plugin_dir;
-        /** shell.json with this plugin's entry only, to read */
-        public string? shell_config;
+        /** What the plugin sees as ~/.config/omarchy: its own shell.json, which it may replace */
+        public string? config_dir;
         /** What the plugin sees as its home folder, apart from the folders it was given */
         public string state_dir;
         /** Where the stand-ins for Omarchy's commands are, as OMARCHY_PATH */
@@ -84,8 +84,9 @@ namespace PanelPlugins.Sandbox {
 
         bind (args, "--ro-bind-try", paths.theme_dir,
               Path.build_filename (paths.home, ".local/state/omarchy/current/theme"));
-        if (paths.shell_config != null) {
-            bind (args, "--ro-bind-try", paths.shell_config, Path.build_filename (paths.home, ".config/omarchy/shell.json"));
+        // A folder rather than shell.json alone, so that a plugin can swap in a new file, as Omarchy's do
+        if (paths.config_dir != null) {
+            bind (args, "--bind", paths.config_dir, Path.build_filename (paths.home, ".config/omarchy"));
         }
         // After the folders, so that none of them makes the plugin's own code writable
         bind (args, "--ro-bind", paths.plugin_dir);
@@ -122,6 +123,10 @@ namespace PanelPlugins.Sandbox {
             var relative = path.substring (paths.home.length + 1);
             root = paths.state_dir;
             within = Path.build_filename (paths.state_dir, relative);
+            if (paths.config_dir != null && relative.has_prefix (".config/omarchy/")) {
+                root = paths.config_dir;
+                within = Path.build_filename (paths.config_dir, relative.substring (".config/omarchy/".length));
+            }
             for (uint i = 0; i < permissions.folders.length; i++) {
                 var folder = Path.build_filename (paths.home, permissions.folders[i].path);
                 if (path == folder || is_below (path, folder)) {

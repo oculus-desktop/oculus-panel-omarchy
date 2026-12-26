@@ -75,20 +75,70 @@ public class PanelPlugins.Host : Object {
         }
     }
 
-    /** Writes the copy of shell.json that the sandbox shows, in place, so that the plugin sees it change */
+    /** Writes the copy of shell.json that the sandbox shows, by replacing it, so that a link there is not followed */
     public void write_shell_config (string config_dir) {
         if (shell_config == null) {
             return;
         }
 
-        var stream = FileStream.open (shell_config, "w");
-        if (stream == null) {
-            warning ("Cannot write %s", shell_config);
+        shell_written = Config.own_shell_json (config_dir, widget.id);
+        try {
+            FileUtils.set_contents (shell_config, shell_written);
+        } catch (FileError e) {
+            warning ("Cannot write %s: %s", shell_config, e.message);
+        }
+    }
+
+    // Some plugins edit shell.json themselves: what one writes about itself is saved, and nothing else
+    private void watch_shell_config () {
+        try {
+            shell_monitor = File.new_for_path (shell_config).monitor_file (WATCH_MOVES);
+        } catch (Error e) {
+            warning ("Cannot watch %s: %s", shell_config, e.message);
             return;
         }
-        stream.puts (Config.own_shell_json (config_dir, widget.id));
+        shell_monitor.changed.connect (() => {
+            if (read_id == 0) {
+                read_id = Timeout.add_once (100, read_shell_config);
+            }
+        });
     }
+
+    private void read_shell_config () {
+        read_id = 0;
+        // Never through a link, nor waiting on a pipe: the folder is the plugin's to fill
+        var file = Posix.open (shell_config, Posix.O_RDONLY | Posix.O_NOFOLLOW | Posix.O_NONBLOCK);
+        if (file < 0) {
+            return;
+        }
+
+        Posix.Stat info;
+        var buffer = new uint8[MAX_MESSAGE];
+        ssize_t count = 0;
+        if (Posix.fstat (file, out info) == 0 && Posix.S_ISREG (info.st_mode)) {
+            count = Posix.read (file, buffer, MAX_MESSAGE - 1);
+        }
+        Posix.close (file);
+        if (count <= 0) {
+            return;
+        }
+
+        buffer[count] = 0;
+        var text = (string) buffer;
+        if (text == shell_written) {
+            return;
+        }
+        shell_written = text;
+        var settings = Config.own_settings (text, widget.id);
+        if (settings != null) {
+            save_later (settings);
+        }
+    }
+
     private string? shell_config;
+    private string shell_written = "";
+    private FileMonitor? shell_monitor;
+    private uint read_id = 0;
 
     private const uint MAX_WIDTH = 2000;
     private const uint MAX_MESSAGE = 64 * 1024;
@@ -139,9 +189,12 @@ public class PanelPlugins.Host : Object {
         var dir = Path.build_filename (runtime_dir, widget.id);
         DirUtils.create_with_parents (dir, 0700);
         DirUtils.create_with_parents (paths.state_dir, 0700);
-        shell_config = Path.build_filename (dir, "shell.json");
-        paths.shell_config = shell_config;
+        paths.config_dir = Path.build_filename (Environment.get_home_dir (), ".local", "state",
+                                                "oculus-panel-plugin-config", widget.id);
+        DirUtils.create_with_parents (paths.config_dir, 0700);
+        shell_config = Path.build_filename (paths.config_dir, "shell.json");
         write_shell_config (Path.build_filename (config, "omarchy"));
+        watch_shell_config ();
 
         socket_path = Path.build_filename (dir, "host.sock");
         FileUtils.unlink (socket_path);
@@ -213,6 +266,11 @@ public class PanelPlugins.Host : Object {
         service.close ();
         broker?.stop ();
         hyprland?.stop ();
+        shell_monitor?.cancel ();
+        if (read_id != 0) {
+            Source.remove (read_id);
+            read_id = 0;
+        }
         process?.force_exit ();
         session_proxy?.force_exit ();
         system_proxy?.force_exit ();
