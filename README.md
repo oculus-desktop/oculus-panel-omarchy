@@ -55,6 +55,9 @@ the others are not there.
 launcher, quick settings or a System Settings page. `omarchy-menu-select` shows a list to pick from, in the plugin's own
 host. A plugin cannot add to either.
 
+A plugin that asks for Omarchy's emoji picker gets IBus's, which copies what you choose. One that opens Hyprland's input,
+key binding or monitor file in the editor gets the matching System Settings page.
+
 ## Panels, overlays and menus
 A plugin with one of these is enabled by the `plugins` list of `shell.json` (or by being in the bar). Show it with
 `omarchy-shell shell toggle <id> [payload]`, which a keyboard shortcut can run. The `bar` kind is not supported.

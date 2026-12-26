@@ -14,6 +14,7 @@ public class PanelPlugins.Broker : Object {
 
     public string id { get; construct; }
     /** Allowed to change brightness, night light, power mode and Bluetooth */
+    private Subprocess? emoji_picker;
     public bool may_control { get; set; }
     /** Allowed to open the computer's apps */
     public bool may_launch { get; set; }
@@ -218,6 +219,9 @@ public class PanelPlugins.Broker : Object {
             if (get_string (request, "id") == "omarchy.menu") {
                 return menu_request (method, get_string (request, "payload"));
             }
+            if (get_string (request, "id") == "omarchy.emojis") {
+                return method == "hide" || method == "call" ? null : pick_emoji ();
+            }
             if (get_string (request, "id") != id) {
                 return "only its own panel";
             }
@@ -253,6 +257,12 @@ public class PanelPlugins.Broker : Object {
                     return null;
 
                 case "edit":
+                    // Hyprland's own configuration: the settings that do its job here
+                    var screen = Menu.config_screen (get_string (request, "path"));
+                    if (screen != null) {
+                        Menu.open (screen);
+                        return null;
+                    }
                     var path = host_path == null ? null : host_path (get_string (request, "path"));
                     if (path == null) {
                         return "not a file this plugin can see";
@@ -331,6 +341,21 @@ public class PanelPlugins.Broker : Object {
     }
 
     /* What Omarchy's shell would do with its menu plugin: show a list to pick from, or open a part of the menu */
+    /* IBus's picker, which copies what is chosen. The plugin is told nothing of it. */
+    private string? pick_emoji () {
+        if (emoji_picker != null) {
+            return null;
+        }
+
+        try {
+            emoji_picker = new Subprocess (NONE, "ibus", "emoji");
+        } catch (Error e) {
+            return "no emoji picker";
+        }
+        emoji_picker.wait_async.begin (null, () => { emoji_picker = null; });
+        return null;
+    }
+
     private string? menu_request (string method, string payload) {
         if (method == "hide" || method == "call") {
             return null;

@@ -50,6 +50,23 @@ namespace PanelPlugins.Menu {
         { "power", "setup.power" }
     };
 
+    private const string[,] CONFIGS = {
+        { "input", "settings://input/keyboard/layout" },
+        { "bindings", "settings://input/keyboard/shortcuts" },
+        { "monitors", "settings://display" }
+    };
+
+    /** The settings that stand for one of Hyprland's configuration files, or null if the path is not one of them */
+    public string? config_screen (string path) {
+        for (int i = 0; i < CONFIGS.length[0]; i++) {
+            if (path.has_suffix ("/.config/hypr/%s.lua".printf (CONFIGS[i, 0])) ||
+                path.has_suffix ("/.config/hypr/%s.conf".printf (CONFIGS[i, 0]))) {
+                return CONFIGS[i, 1];
+            }
+        }
+        return null;
+    }
+
     /** "indicator:<name>" or a settings:// address, or null where Oculus has nothing for it */
     public string? screen (string route) {
         var id = route == "" ? "root" : route;

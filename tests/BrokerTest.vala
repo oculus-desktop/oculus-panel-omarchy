@@ -161,6 +161,44 @@ int main (string[] args) {
                        "only updating or removing itself");
     });
 
+    // Omarchy's emoji picker is IBus's here, one at a time
+    Test.add_func ("/broker/emoji", () => {
+        var dir = "";
+        var path = Environment.get_variable ("PATH");
+        try {
+            dir = DirUtils.make_tmp ("emoji-XXXXXX");
+            FileUtils.set_contents (dir + "/ibus", "#!/bin/sh\necho \"$*\" >> %s/ran\nsleep 0.3\n".printf (dir));
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        FileUtils.chmod (dir + "/ibus", 0700);
+        var broker = new_broker (new Requests ());
+        var request = "{\"action\":\"shell\",\"id\":\"omarchy.emojis\",\"method\":\"%s\"}";
+
+        Environment.set_variable ("PATH", dir, true);
+        assert_null (broker.handle (request.printf ("hide")));
+        Environment.set_variable ("PATH", dir + "/none", true);
+        assert_cmpstr (broker.handle (request.printf ("toggle")), EQ, "no emoji picker");
+        Environment.set_variable ("PATH", dir + ":" + path, true);
+        assert_null (broker.handle (request.printf ("toggle")));
+        assert_null (broker.handle (request.printf ("toggle")));
+        var loop = new MainLoop ();
+        Timeout.add (800, () => { loop.quit (); return Source.REMOVE; });
+        loop.run ();
+        Environment.set_variable ("PATH", path, true);
+        try {
+            string ran;
+            FileUtils.get_contents (dir + "/ran", out ran);
+            assert_cmpstr (ran, EQ, "emoji\n");
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+
+        // Not a file to edit, but the keyboard's settings: there are none to open here
+        var edit = broker.handle ("{\"action\":\"edit\",\"path\":\"/h/.config/hypr/input.lua\"}");
+        assert_true (edit != "not a file this plugin can see");
+    });
+
     Test.add_func ("/broker/socket", () => {
         var requests = new Requests ();
         var broker = new_broker (requests);

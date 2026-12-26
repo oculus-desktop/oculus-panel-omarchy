@@ -16,5 +16,15 @@ int main (string[] args) {
         assert_null (PanelPlugins.Menu.screen ("settings://network"));
     });
 
+    Test.add_func ("/menu/configs", () => {
+        assert_cmpstr (PanelPlugins.Menu.config_screen ("/home/u/.config/hypr/input.lua"), EQ,
+                       "settings://input/keyboard/layout");
+        assert_cmpstr (PanelPlugins.Menu.config_screen ("/home/u/.config/hypr/bindings.conf"), EQ,
+                       "settings://input/keyboard/shortcuts");
+        assert_cmpstr (PanelPlugins.Menu.config_screen ("/home/u/.config/hypr/monitors.lua"), EQ, "settings://display");
+        assert_null (PanelPlugins.Menu.config_screen ("/home/u/.config/hypr/autostart.lua"));
+        assert_null (PanelPlugins.Menu.config_screen ("/home/u/input.lua"));
+    });
+
     return Test.run ();
 }
