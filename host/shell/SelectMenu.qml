@@ -30,6 +30,8 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "oculus-panel-plugin-select"
     WlrLayershell.keyboardFocus: picks.active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    BackgroundEffect.blurRegion: Commons.Color.glass ? blur : null
+    Region { id: blur; item: card; radius: card.radius }
 
     MouseArea {
       anchors.fill: parent
@@ -42,7 +44,7 @@ Item {
       width: 420
       height: column.implicitHeight + 24
       radius: 6
-      color: Commons.Color.popups.background
+      color: Commons.Color.glassed(Commons.Color.popups.background)
       border.width: 1
       border.color: Elementary.border
 

@@ -203,6 +203,11 @@ void main (string[] args) {
     Test.add_func ("/theme/colors", () => {
         assert ("mode = \"dark\"\n" in Theme.colors (true, "#123456"));
         assert ("accent = \"#123456\"\n" in Theme.colors (false, "#123456"));
+
+    // Glass is asked for only when wanted, and the rest of the look is the same
+    assert_false ("[glass]" in Theme.shell (false));
+    assert_true ("[glass]\nalpha = 0.75\n" in Theme.shell (true));
+    assert_true (Theme.shell (true).has_prefix (Theme.shell (false)));
     });
 
     Test.run ();

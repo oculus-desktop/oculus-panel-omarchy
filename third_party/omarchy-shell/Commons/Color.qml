@@ -84,6 +84,21 @@ QtObject {
     return color
   }
 
+  // Glass (Oculus): a theme that sets glass.alpha below 1 makes panels and menus see-through, blurred and
+  // stained with glass.stain of the accent. The containers apply it, so a plugin that paints a window of its own
+  // with popups.background stays solid rather than see-through with no blur behind it.
+  readonly property real glassAlpha: pickAlpha("glass.alpha", 1.0)
+  readonly property bool glass: glassAlpha < 1
+
+  function glassed(base) {
+    if (!glass) return base
+    var stain = pickAlpha("glass.stain", 0)
+    return Qt.rgba(base.r + (accent.r - base.r) * stain,
+                   base.g + (accent.g - base.g) * stain,
+                   base.b + (accent.b - base.b) * stain,
+                   base.a * glassAlpha)
+  }
+
   // Compose a color from a base-color key and its `-alpha` companion. If the
   // base token is a gradient, color-only consumers use the first stop.
   function composed(colorKey, alphaKey, colorFallback, alphaFallback) {

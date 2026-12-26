@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 
@@ -70,6 +71,8 @@ PopupWindow {
 
   visible: open || card.opacity > 0
   color: "transparent"
+  BackgroundEffect.blurRegion: Commons.Color.glass && root.open ? blur : null
+  Region { id: blur; item: card; radius: card.radius }
   // A closing card stays mapped until its fade ends; it must not take clicks
   // meant for the bar underneath while it does.
   mask: Region { item: root.open ? card : null }
@@ -164,7 +167,7 @@ PopupWindow {
   BorderSurface {
     id: card
     anchors.fill: parent
-    color: Commons.Color.popups.background
+    color: Commons.Color.glassed(Commons.Color.popups.background)
     borderSpec: root.borderSpec
     padding: root.padding
     radius: Style.cornerRadius

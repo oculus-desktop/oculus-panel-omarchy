@@ -5,12 +5,20 @@
 /**
  * The theme files Omarchy's kit reads: colors.toml from the desktop's light or dark style and accent color, and a
  * shell.toml that gives panels the Oculus look. The kit watches them, so plugins follow a change at once.
+ *
+ * Under the Stained Glass theme shell.toml also asks for glass: the kit's panels and menus turn see-through, take a
+ * little of the accent color and ask the compositor to blur what is behind them. Never under high contrast.
  */
 public class PanelPlugins.Theme : Object {
     public string dir { get; construct; }
 
     private bool dark = false;
     private string accent = "#3689e6";
+    private bool stained_glass = false;
+    private bool high_contrast = false;
+
+    private const string APPEARANCE = "org.freedesktop.appearance";
+    private const string DESKTOP = "io.elementary.settings-daemon.interface";
 
     public Theme (string dir) {
         Object (dir: dir);
@@ -23,24 +31,26 @@ public class PanelPlugins.Theme : Object {
         try {
             var bus = yield Bus.get (BusType.SESSION);
             bus.signal_subscribe ("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Settings", "SettingChanged",
-                                  "/org/freedesktop/portal/desktop", "org.freedesktop.appearance", NONE,
+                                  "/org/freedesktop/portal/desktop", null, NONE,
                                   (c, sender, path, iface, name, parameters) => {
+                var space = parameters.get_child_value (0).get_string ();
                 var key = parameters.get_child_value (1).get_string ();
-                if (apply (key, parameters.get_child_value (2).get_variant ())) {
+                if (apply (space, key, parameters.get_child_value (2).get_variant ())) {
                     write ();
                 }
             });
 
             var reply = yield bus.call ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
                                         "org.freedesktop.portal.Settings", "ReadAll",
-                                        new Variant ("(^as)", new string[] { "org.freedesktop.appearance" }),
+                                        new Variant ("(^as)", new string[] { APPEARANCE, DESKTOP }),
                                         new VariantType ("(a{sa{sv}})"), NONE, 5000);
             var all = reply.get_child_value (0);
             for (size_t i = 0; i < all.n_children (); i++) {
+                var space = all.get_child_value (i).get_child_value (0).get_string ();
                 var settings = all.get_child_value (i).get_child_value (1);
                 for (size_t j = 0; j < settings.n_children (); j++) {
                     var entry = settings.get_child_value (j);
-                    apply (entry.get_child_value (0).get_string (), entry.get_child_value (1).get_variant ());
+                    apply (space, entry.get_child_value (0).get_string (), entry.get_child_value (1).get_variant ());
                 }
             }
             write ();
@@ -49,7 +59,24 @@ public class PanelPlugins.Theme : Object {
         }
     }
 
-    private bool apply (string key, Variant value) {
+    private bool apply (string space, string key, Variant value) {
+        if (space == DESKTOP) {
+            if (key == "theme" && value.is_of_type (VariantType.STRING)) {
+                stained_glass = value.get_string () == "stained-glass";
+                return true;
+            }
+            return false;
+        }
+
+        if (space != APPEARANCE) {
+            return false;
+        }
+
+        if (key == "contrast" && value.is_of_type (VariantType.UINT32)) {
+            high_contrast = value.get_uint32 () == 1;
+            return true;
+        }
+
         if (key == "color-scheme" && value.is_of_type (VariantType.UINT32)) {
             dark = value.get_uint32 () == 1;
             return true;
@@ -94,6 +121,17 @@ focus-border-width = 2
 focus-border-alpha = 0.8
 """;
 
+    /* How solid a glass panel is and how much of the accent it takes: the values of the desktop's stylesheet */
+    private const string GLASS = """
+[glass]
+alpha = 0.75
+stain = 0.1
+""";
+
+    public static string shell (bool glass) {
+        return glass ? SHELL + GLASS : SHELL;
+    }
+
     public static string colors (bool dark, string accent) {
         string[,] values = {
             { "mode", dark ? "dark" : "light" },
@@ -122,7 +160,7 @@ focus-border-alpha = 0.8
     private void write () {
         try {
             FileUtils.set_contents (Path.build_filename (dir, "colors.toml"), colors (dark, accent));
-            FileUtils.set_contents (Path.build_filename (dir, "shell.toml"), SHELL);
+            FileUtils.set_contents (Path.build_filename (dir, "shell.toml"), shell (stained_glass && !high_contrast));
         } catch (FileError e) {
             warning ("Could not write the theme: %s", e.message);
         }

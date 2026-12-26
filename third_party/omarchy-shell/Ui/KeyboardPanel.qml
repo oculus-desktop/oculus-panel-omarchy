@@ -139,6 +139,8 @@ PanelWindow {
   screen: anchorWindow ? anchorWindow.screen : null
   visible: open || card.opacity > 0 || popoutSwitching
   color: "transparent"
+  BackgroundEffect.blurRegion: Commons.Color.glass && root.open ? blur : null
+  Region { id: blur; item: card; radius: card.radius }
   exclusionMode: ExclusionMode.Ignore
 
   WlrLayershell.namespace: "omarchy-keyboard-panel"
@@ -537,12 +539,12 @@ PanelWindow {
     // While it morphs or grows, the content keeps its own size and the card
     // crops it.
     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
-    color: Commons.Color.popups.background
+    color: Commons.Color.glassed(Commons.Color.popups.background)
     borderSpec: root.borderSpec
     padding: root.padding
     radius: Style.cornerRadius
 
-    DropShadow { level: 4; radius: card.radius }
+    DropShadow { level: 4; radius: card.radius; hollow: Commons.Color.glass }
     Bevel { radius: card.radius }
 
     // The card fades in as it grows out of the bar from just under full size,

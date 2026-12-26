@@ -42,12 +42,13 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
 - `host`: Quickshell at Omarchy's pinned commit plus the `Oculus.Panel` QML module, and `shell/shell.qml`.
   The host draws the widget over its slot; gala keeps that surface with the panel (`attach_to_panel`).
 - `third_party`: Quickshell `2b4501a` with the patches beside it applied (LGPL-3.0), and Omarchy 4.6.3's
-  `shell/Ui` and `shell/Commons` (MIT). One change to the latter: `KeyboardPanel.qml` leaves the bar strip to
-  the windows beneath.
+  `shell/Ui` and `shell/Commons` (MIT). The latter differ from upstream, so reapply on an Omarchy update:
+  `KeyboardPanel.qml` leaves the bar strip to the windows beneath, the controls look like the desktop's, and
+  under the Stained Glass theme panels and menus are glass (`Color.glassed`, `PopupCard.qml`, `KeyboardPanel.qml`).
 
 ## What plugins find inside
 `qs.Ui` and `qs.Commons` are Omarchy's own. `colors.toml` is written from the desktop's light or dark style and accent
-color. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
+color. Under Stained Glass `shell.toml` also asks for glass, except under high contrast. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
 the others are not there.
 
 ## Omarchy's menu

@@ -9,6 +9,8 @@ Item {
   // 1 and 2 for buttons, 3 for a slider's knob, 4 for a popover
   property int level: 2
   property bool sunken: false
+  // Under a see-through control: only the rim outside it, or the shadow would darken it from behind
+  property bool hollow: false
   property real radius: Elementary.controlRadius
 
   anchors.fill: parent
@@ -33,11 +35,13 @@ Item {
     Rectangle {
       required property var modelData
       x: -modelData[1]
-      y: modelData[0] - modelData[1]
+      y: (root.hollow ? 0 : modelData[0]) - modelData[1]
       width: root.width + 2 * modelData[1]
       height: root.height + 2 * modelData[1]
       radius: root.radius + modelData[1]
-      color: Elementary.black(modelData[2])
+      color: root.hollow ? "transparent" : Elementary.black(modelData[2])
+      border.width: root.hollow ? modelData[1] : 0
+      border.color: Elementary.black(modelData[2])
     }
   }
 }
