@@ -53,7 +53,7 @@ TextField {
   color: foreground
   selectionColor: selectionTint
   selectedTextColor: foreground
-  placeholderTextColor: Qt.alpha(foreground, 0.7)
+  placeholderTextColor: Elementary.square ? Qt.darker(foreground, 1.6) : Qt.alpha(foreground, 0.7)
 
   readonly property real _trailingPadding: Math.max(horizontalPadding, trailingPadding)
   leftPadding: (LayoutMirroring.enabled ? _trailingPadding : horizontalPadding) + Border.left(_borderSpec)
@@ -62,8 +62,8 @@ TextField {
   bottomPadding: verticalPadding + Border.bottom(_borderSpec)
 
   background: BorderSurface {
-    color: Elementary.entryFill
-    borderSpec: Border.flat((root._focused || root.hasCursor) && (Elementary.square || !Elementary.dark) ? Color.accent : Elementary.border, 1)
+    color: Elementary.square ? Style.controlFill(root._focused, root._hot, root.foreground, root.accent) : Elementary.entryFill
+    borderSpec: Elementary.square ? root._borderSpec : Border.flat((root._focused || root.hasCursor) && (Elementary.square || !Elementary.dark) ? Color.accent : Elementary.border, 1)
     radius: Elementary.controlRadius
 
     DropShadow { sunken: true }

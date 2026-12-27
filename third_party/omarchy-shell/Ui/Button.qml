@@ -82,7 +82,8 @@ BorderSurface {
   readonly property bool _chosen: selected || active
   readonly property bool _sunken: mouseArea.pressed
   readonly property bool _raised: !_sunken && (_chosen || bordered || background.a > 0)
-  readonly property color _labelColor: _chosen ? Elementary.textOn(root.accent) : root.foreground
+  readonly property color _labelColor: Elementary.square ? (selected ? _selectedColor : root.foreground)
+    : _chosen ? Elementary.textOn(root.accent) : root.foreground
 
   readonly property bool hot: mouseArea.containsMouse || hasCursor
   readonly property bool _showFocusRing: focusable && activeFocus
@@ -127,13 +128,20 @@ BorderSurface {
     : bordered                 ? _normalBorderSpec
     : Border.none()
 
-  color: _chosen ? (_sunken ? Qt.darker(root.accent, 1.18) : (hot ? Qt.lighter(root.accent, 1.08) : root.accent))
+  // Under Tokyo the button is Omarchy's own
+  color: Elementary.square ? (mouseArea.pressed ? Style.pressedFillFor(root.foreground, root.accent)
+      : _showFocusRing ? Style.focusFillFor(root.foreground, root.accent)
+      : hot ? Style.hoverFillFor(root.foreground, root.accent)
+      : selected || active ? Style.selectedFillFor(root.foreground, root.accent)
+      : background)
+    : _chosen ? (_sunken ? Qt.darker(root.accent, 1.18) : (hot ? Qt.lighter(root.accent, 1.08) : root.accent))
     : _sunken            ? Elementary.sunkenFill
     : _raised            ? (background.a > 0 ? background : Elementary.raisedFill)
     : hot                ? Style.hoverFillFor(root.foreground, root.accent)
     : background
 
-  borderSpec: _chosen ? Border.flat(Elementary.accentBorder(root.accent, 1.18), 1)
+  borderSpec: Elementary.square ? _borderSpec
+    : _chosen ? Border.flat(Elementary.accentBorder(root.accent, 1.18), 1)
     : _raised || _sunken ? Border.flat(Elementary.border, 1) : Border.none()
   opacity: enabled ? 1 : 0.5
 
@@ -203,6 +211,7 @@ BorderSurface {
       color: root._labelColor
       font.family: root.fontFamily
       font.pixelSize: root.fontSize
+      font.bold: Elementary.square && root.selected
       width: Math.max(0, Math.min(implicitWidth, root._labelRoom))
       fontSizeMode: Text.HorizontalFit
       minimumPixelSize: Math.round(root.fontSize * 0.75)

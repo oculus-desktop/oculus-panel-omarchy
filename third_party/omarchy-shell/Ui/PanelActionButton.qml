@@ -71,11 +71,13 @@ BorderSurface {
       ? Border.controlSpec("hover-cursor", hoverColor, hoverColor)
       : (bordered ? Border.controlSpec("normal", foreground, Commons.Color.accent) : Border.none()))
 
-  color: mouse.pressed ? Elementary.sunkenFill
+  color: Elementary.square ? (_showFocusRing ? Style.focusFillFor(hoverColor, hoverColor)
+      : _hot && !outlined ? Style.hoverFillFor(hoverColor, hoverColor) : "transparent")
+    : mouse.pressed ? Elementary.sunkenFill
     : _framed ? Elementary.raisedFill
     : _hot && !outlined ? Style.hoverFillFor(hoverColor, hoverColor)
     : "transparent"
-  borderSpec: outlined ? _borderSpec : (_framed ? Border.flat(Elementary.border, 1) : Border.none())
+  borderSpec: Elementary.square || outlined ? _borderSpec : (_framed ? Border.flat(Elementary.border, 1) : Border.none())
 
   Behavior on color { ColorAnimation { duration: Style.duration(60) } }
 

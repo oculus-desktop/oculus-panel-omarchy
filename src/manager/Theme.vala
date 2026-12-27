@@ -195,7 +195,8 @@ stain = 0.1
         return color[at].xdigit_value () * 16 + color[at + 1].xdigit_value ();
     }
 
-    /* Solid, with a line round each surface; [square] is what the host and the kit's controls add to that */
+    /* Solid, with a line round each surface; [controls] are Omarchy's own values for Tokyo Night, and [square] is what
+     * the host and the kit add */
     private static string tokyo_shell (bool dark, bool high_contrast) {
         var p = tokyo (dark, high_contrast);
         return """[popups]
@@ -217,14 +218,22 @@ border = "%1$s"
 border-alpha = 1
 
 [controls]
-normal-color = "%1$s"
-normal-border-alpha = 1
-selected-color = "accent"
-selected-fill-alpha = 0.22
-focus-color = "accent"
-focus-border = "accent"
-focus-border-width = 2
-focus-border-alpha = 1
+normal-color = "%7$s"
+normal-border = "%7$s"
+normal-fill-alpha = 0.04
+normal-border-alpha = %8$s
+hover-cursor-color = "%7$s"
+hover-cursor-border = "%7$s"
+hover-cursor-fill-alpha = 0.08
+hover-cursor-border-alpha = %9$s
+focus-color = "%7$s"
+focus-border = "%7$s"
+focus-fill-alpha = 0.08
+focus-border-width = 1
+focus-border-alpha = %9$s
+selected-color = "%7$s"
+selected-fill-alpha = 0.18
+selected-border-width = 0
 
 [square]
 corners = true
@@ -232,7 +241,8 @@ field = "%5$s"
 line = "%1$s"
 selection = "%2$s"
 on-accent = "%6$s"
-""".printf (p.line, p.selection, p.side, p.text, p.field, p.on_accent);
+""".printf (p.line, p.selection, p.side, p.text, p.field, p.on_accent, p.dim,
+            high_contrast ? "1" : "0.4", high_contrast ? "1" : "0.25");
     }
 
     public static string shell (string theme, bool dark = false, bool high_contrast = false) {

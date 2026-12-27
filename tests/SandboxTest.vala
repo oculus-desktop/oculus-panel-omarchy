@@ -226,6 +226,12 @@ void main (string[] args) {
         assert_true ("line = \"#3b4261\"" in shell);
         assert_true ("on-accent = \"#16161e\"" in shell);
         assert_false ("[glass]" in shell);
+        /* The controls' states are Omarchy's: the text color as a wash and a line, and no accent */
+        assert_true ("normal-color = \"#a9b1d6\"\n" in shell);
+        assert_true ("normal-border-alpha = 0.4\n" in shell);
+        assert_true ("focus-border-alpha = 0.25\n" in shell);
+        assert_true ("selected-fill-alpha = 0.18\nselected-border-width = 0\n" in shell);
+        assert_true ("normal-border-alpha = 1\n" in Theme.shell ("tokyo", true, true));
         assert_true ("line = \"#a8aecb\"" in Theme.shell ("tokyo", false));
 
         // High contrast: the same shape with stronger text and lines

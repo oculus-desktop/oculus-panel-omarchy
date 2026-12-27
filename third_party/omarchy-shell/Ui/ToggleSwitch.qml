@@ -59,13 +59,16 @@ Item {
   // and blurs their edges. The derived sizes only carry floors low enough to
   // stay out of an override's way; at the default track height each one is
   // already above its floor, so nothing about the normal switch changes.
-  property int trackHeight: Math.max(26, Math.round(Style.spacing.controlHeight * 0.55))
-  property int trackWidth: trackHeight * 2
+  property int trackHeight: Math.max(Elementary.square ? 22 : 26, Math.round(Style.spacing.controlHeight * 0.55))
+  property int trackWidth: Math.round(trackHeight * (Elementary.square ? 1.9 : 2))
   // Derive knobSize from trackHeight - 2 * knobInset so top/bottom/left/right
   // gaps are always exact integers and the knob never touches the track border
   // at compact header sizes (e.g. 12–14px trackHeight).
-  // The knob fills the track, as GTK's does
-  property int knobInset: 1
+  // The knob fills the track, as GTK's does; under Tokyo it sits inside it, as Omarchy's does
+  property int knobInset: !Elementary.square ? 1 : Math.max(
+    Math.ceil(Math.max(track.borderTop, 1)) + 1,
+    Math.round((trackHeight - Math.round(trackHeight * 0.72)) / 2)
+  )
   property int knobSize: Math.max(4, trackHeight - knobInset * 2)
 
   readonly property int _pad: cursorRing ? cursorPad : 0
@@ -87,8 +90,10 @@ Item {
     height: root.trackHeight
     anchors.centerIn: parent
     radius: root.rounded ? height / 2 : 0
-    color: root.checked ? root.accent : Elementary.sunkenFill
-    borderSpec: Border.flat(root.checked && (Elementary.square || !Elementary.dark) ? Elementary.accentBorder(root.accent, 1.18)
+    color: !Elementary.square ? (root.checked ? root.accent : Elementary.sunkenFill)
+      : root.checked ? Style.selectedFillFor(root.foreground, root.accent) : Style.normalFillFor(root.foreground, root.accent)
+    borderSpec: Elementary.square ? Border.controlSpec(root.checked ? "selected" : "normal", root.foreground, root.accent)
+      : Border.flat(root.checked && (Elementary.square || !Elementary.dark) ? Elementary.accentBorder(root.accent, 1.18)
       : Elementary.border, 1)
 
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
@@ -102,7 +107,8 @@ Item {
       radius: root.rounded ? height / 2 : 0
       x: root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset
       y: root.knobInset
-      color: Elementary.knobFill(root.checked)
+      color: !Elementary.square ? Elementary.knobFill(root.checked)
+        : root.checked ? Style.selectedStateColor(root.foreground, root.accent) : Qt.darker(root.foreground, 1.25)
       border.width: Elementary.square ? 0 : 1
       border.color: Elementary.border
 

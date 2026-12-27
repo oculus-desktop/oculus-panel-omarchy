@@ -118,8 +118,8 @@ Item {
       readonly property bool _hot: triggerHover.hovered || root.hasCursor
       readonly property var _borderSpec: Border.controlSpec(trigger._focused ? "focus" : (trigger._hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
 
-      color: Elementary.raisedFill
-      borderSpec: Border.flat(Elementary.border, 1)
+      color: Elementary.square ? Style.controlFill(trigger._focused, trigger._hot, root.foreground, root.accent) : Elementary.raisedFill
+      borderSpec: Elementary.square ? _borderSpec : Border.flat(Elementary.border, 1)
 
       DropShadow {}
       Bevel {}
@@ -162,10 +162,10 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.rightMargin: trigger.borderRight + Style.spacing.controlGap
         text: "󰅀"
-        color: root.foreground
+        color: Elementary.square ? Qt.darker(root.foreground, 1.2) : root.foreground
         font.family: root.fontFamily
-        font.pixelSize: Style.font.title
-        font.bold: true
+        font.pixelSize: Elementary.square ? Style.font.body : Style.font.title
+        font.bold: !Elementary.square
       }
 
       MouseArea {
@@ -332,7 +332,7 @@ Item {
                 width: resultList.width
                 height: Math.max(root.popupRowHeight, rowContent.implicitHeight + Style.spacing.rowPaddingX)
                 color: index === resultList.currentIndex
-                  ? Elementary.rowFill
+                  ? (Elementary.square ? Style.hoverFillFor(root.foreground, root.accent) : Elementary.rowFill)
                   : "transparent"
 
                 Column {
@@ -347,7 +347,7 @@ Item {
                   Text {
                     textFormat: Text.PlainText
                     text: root.optionLabel(modelData)
-                    color: index === resultList.currentIndex ? root.accent : root.foreground
+                    color: index === resultList.currentIndex && !Elementary.square ? root.accent : root.foreground
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body
                     elide: Text.ElideRight

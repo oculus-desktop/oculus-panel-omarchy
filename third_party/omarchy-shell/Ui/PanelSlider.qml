@@ -11,12 +11,13 @@ Item {
   property real maximum: 1
   property real step: 0.05
   property bool integer: false
-  property color trackColor: Elementary.sunkenFill
-  property color fillColor: Commons.Color.accent
-  property color knobColor: Elementary.knobFill(false)
+  property color trackColor: !Elementary.square ? Elementary.sunkenFill
+    : bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "#333"
+  property color fillColor: !Elementary.square ? Commons.Color.accent : bar ? bar.foreground : Commons.Color.foreground
+  property color knobColor: !Elementary.square ? Elementary.knobFill(false) : bar ? bar.foreground : Commons.Color.foreground
   property bool dragging: false
-  property real trackHeight: Math.max(6, Math.round(Style.spacing.controlHeight * 0.11))
-  property real knobSize: Math.max(16, Math.round(Style.spacing.controlHeight * 0.38))
+  property real trackHeight: Math.max(Elementary.square ? 4 : 6, Math.round(Style.spacing.controlHeight * 0.11))
+  property real knobSize: Math.max(Elementary.square ? 14 : 16, Math.round(Style.spacing.controlHeight * 0.38))
   property real liveValue: value
 
   // macOS-style notches. When > 1, that many evenly-spaced tick marks are cut
@@ -56,9 +57,9 @@ Item {
     anchors.leftMargin: root.knobSize / 2
     anchors.rightMargin: root.knobSize / 2
     height: root.trackHeight
-    radius: Elementary.corner(height / 2)
+    radius: height / 2
     color: root.trackColor
-    border.width: 1
+    border.width: Elementary.square ? 0 : 1
     border.color: Elementary.border
 
     DropShadow { sunken: true; radius: track.radius }
@@ -96,9 +97,10 @@ Item {
     id: knob
     width: root.knobSize
     height: root.knobSize
-    radius: Elementary.corner(root.knobSize / 2)
+    radius: root.knobSize / 2
     color: root.knobColor
-    borderSpec: Border.flat(Elementary.square ? "transparent" : Elementary.border, 1)
+    borderSpec: !Elementary.square ? Border.flat(Elementary.border, 1)
+      : Border.flat(root.bar ? root.bar.background : "#101315", Math.max(1, Style.space(2)))
     anchors.verticalCenter: track.verticalCenter
     x: root.trackX(root.progress) - width / 2
 
