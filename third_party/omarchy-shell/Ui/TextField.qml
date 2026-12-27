@@ -63,7 +63,7 @@ TextField {
 
   background: BorderSurface {
     color: Elementary.entryFill
-    borderSpec: Border.flat((root._focused || root.hasCursor) && !Elementary.dark ? Color.accent : Elementary.border, 1)
+    borderSpec: Border.flat((root._focused || root.hasCursor) && (Elementary.square || !Elementary.dark) ? Color.accent : Elementary.border, 1)
     radius: Elementary.controlRadius
 
     DropShadow { sunken: true }
