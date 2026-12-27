@@ -631,7 +631,7 @@ Item {
                     id: checkbox
                     width: Style.space(16)
                     height: Style.space(16)
-                    radius: Math.max(2, Style.cornerRadius / 2)
+                    radius: Elementary.corner(Math.max(2, Style.cornerRadius / 2))
                     anchors.verticalCenter: parent.verticalCenter
                     color: selected ? Style.selectedFillFor(root.foreground, root.accent) : "transparent"
                     borderSpec: selected

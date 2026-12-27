@@ -88,7 +88,8 @@ Item {
     anchors.centerIn: parent
     radius: root.rounded ? height / 2 : 0
     color: root.checked ? root.accent : Elementary.sunkenFill
-    borderSpec: Border.flat(root.checked && !Elementary.dark ? Qt.darker(root.accent, 1.18) : Elementary.border, 1)
+    borderSpec: Border.flat(root.checked && (Elementary.square || !Elementary.dark) ? Elementary.accentBorder(root.accent, 1.18)
+      : Elementary.border, 1)
 
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
@@ -101,8 +102,8 @@ Item {
       radius: root.rounded ? height / 2 : 0
       x: root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset
       y: root.knobInset
-      color: Elementary.raisedFill
-      border.width: 1
+      color: Elementary.knobFill(root.checked)
+      border.width: Elementary.square ? 0 : 1
       border.color: Elementary.border
 
       Behavior on x { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }

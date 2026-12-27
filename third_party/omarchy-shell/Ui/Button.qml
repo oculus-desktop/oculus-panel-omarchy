@@ -133,7 +133,7 @@ BorderSurface {
     : hot                ? Style.hoverFillFor(root.foreground, root.accent)
     : background
 
-  borderSpec: _chosen ? Border.flat(Qt.darker(root.accent, 1.18), 1)
+  borderSpec: _chosen ? Border.flat(Elementary.accentBorder(root.accent, 1.18), 1)
     : _raised || _sunken ? Border.flat(Elementary.border, 1) : Border.none()
   opacity: enabled ? 1 : 0.5
 

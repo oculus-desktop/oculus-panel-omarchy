@@ -332,7 +332,7 @@ Item {
                 width: resultList.width
                 height: Math.max(root.popupRowHeight, rowContent.implicitHeight + Style.spacing.rowPaddingX)
                 color: index === resultList.currentIndex
-                  ? Elementary.accent(0.22)
+                  ? Elementary.rowFill
                   : "transparent"
 
                 Column {

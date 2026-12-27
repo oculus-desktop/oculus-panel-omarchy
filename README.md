@@ -13,7 +13,8 @@ Some places are never granted: keys and passwords, browser and app data, and any
 
 ## Look
 Plugins use Omarchy's kit, which the host themes: the desktop's light or dark style and accent color, Inter, popover
-corners and borders. A plugin that hard-codes its own colors or font keeps them.
+corners and borders. Under the Tokyo theme they take its palette, with its hue of the accent color, and square flat
+surfaces. A plugin that hard-codes its own colors, corners or font keeps them.
 
 ## Sandbox
 Each plugin runs in its own `bubblewrap` sandbox: `/usr` and its own folder read-only, a state folder as its home, no
@@ -44,11 +45,13 @@ Limits: with `network` the plugin also reaches services on localhost; with `syst
 - `third_party`: Quickshell `2b4501a` with the patches beside it applied (LGPL-3.0), and Omarchy 4.6.3's
   `shell/Ui` and `shell/Commons` (MIT). The latter differ from upstream, so reapply on an Omarchy update:
   `KeyboardPanel.qml` leaves the bar strip to the windows beneath, the controls look like the desktop's, and
-  under the Stained Glass theme panels and menus are glass (`Color.glassed`, `PopupCard.qml`, `KeyboardPanel.qml`).
+  under the Stained Glass theme panels and menus are glass (`Color.glassed`, `PopupCard.qml`, `KeyboardPanel.qml`), and
+  under Tokyo the controls are square and flat (`Color.square`, `Elementary.qml`, `Button`, `FocusRing`,
+  `ToggleSwitch`, `PanelSlider`, `MultiSelect`, `Dropdown`, `SearchableDropdown`).
 
 ## What plugins find inside
 `qs.Ui` and `qs.Commons` are Omarchy's own. `colors.toml` is written from the desktop's light or dark style and accent
-color. Under Stained Glass `shell.toml` also asks for glass, except under high contrast. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
+color. Under Tokyo `shell.toml` has a `[square]` section. Under Stained Glass `shell.toml` also asks for glass, except under high contrast. `$OMARCHY_PATH/bin`, on `PATH`, has stand-ins for the commands plugins run (notifications, terminals, links);
 the others are not there.
 
 ## Omarchy's menu

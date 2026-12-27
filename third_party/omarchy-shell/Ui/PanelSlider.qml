@@ -13,7 +13,7 @@ Item {
   property bool integer: false
   property color trackColor: Elementary.sunkenFill
   property color fillColor: Commons.Color.accent
-  property color knobColor: Elementary.raisedFill
+  property color knobColor: Elementary.knobFill(false)
   property bool dragging: false
   property real trackHeight: Math.max(6, Math.round(Style.spacing.controlHeight * 0.11))
   property real knobSize: Math.max(16, Math.round(Style.spacing.controlHeight * 0.38))
@@ -56,7 +56,7 @@ Item {
     anchors.leftMargin: root.knobSize / 2
     anchors.rightMargin: root.knobSize / 2
     height: root.trackHeight
-    radius: height / 2
+    radius: Elementary.corner(height / 2)
     color: root.trackColor
     border.width: 1
     border.color: Elementary.border
@@ -96,9 +96,9 @@ Item {
     id: knob
     width: root.knobSize
     height: root.knobSize
-    radius: root.knobSize / 2
+    radius: Elementary.corner(root.knobSize / 2)
     color: root.knobColor
-    borderSpec: Border.flat(Elementary.border, 1)
+    borderSpec: Border.flat(Elementary.square ? "transparent" : Elementary.border, 1)
     anchors.verticalCenter: track.verticalCenter
     x: root.trackX(root.progress) - width / 2
 

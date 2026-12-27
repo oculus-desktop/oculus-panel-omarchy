@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The bar's tooltip, which Omarchy's bar draws for a widget that asks: under it, after a moment over it. It looks
 // like the panel's own tooltips (oculus-stylesheet and Granite's Tooltip.scss), the same in the light and dark styles.
+// Under a square theme it is flat, with a line round it, in that theme's colors.
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -42,6 +43,7 @@ Item {
 
     // The stylesheet's shadow(1), without effects that need the graphics card
     Rectangle {
+      visible: !Commons.Color.square
       anchors.fill: box
       anchors.margins: -2
       anchors.topMargin: 0
@@ -50,6 +52,7 @@ Item {
     }
 
     Rectangle {
+      visible: !Commons.Color.square
       anchors.fill: box
       anchors.topMargin: 1
       anchors.bottomMargin: -1
@@ -61,8 +64,10 @@ Item {
       id: box
       anchors.fill: parent
       anchors.margins: tip.edge
-      radius: 3
+      radius: Commons.Color.square ? 0 : 3
       color: Commons.Color.tooltip.background
+      border.width: Commons.Color.square ? 1 : 0
+      border.color: Commons.Color.tooltip.border
 
       Text {
         id: label
@@ -72,7 +77,7 @@ Item {
         width: Math.ceil(Math.min(implicitWidth, 320))
         wrapMode: Text.Wrap
         color: Commons.Color.tooltip.text
-        style: Text.Raised
+        style: Commons.Color.square ? Text.Normal : Text.Raised
         styleColor: Qt.rgba(0, 0, 0, 0.6)
         // The panel's font, whatever the theme gives plugins for their own text
         font.family: "Inter"

@@ -121,11 +121,12 @@ ShellRoot {
     PanelAttach { item: holder }
   }
 
-  // The desktop's interface font and a popover's corners, in place of Omarchy's monospace and square ones
+  // The desktop's interface font and a popover's corners, in place of Omarchy's monospace and square ones. The corners
+  // are square again under a theme that asks for it, and follow a change of theme
   function applyStyle() {
     Commons.Style.fontFamily = "Inter"
     Commons.Style.resolvedFontFamily = "Inter"
-    Commons.Style.cornerRadius = 6
+    Commons.Style.cornerRadius = Qt.binding(() => Commons.Color.square ? 0 : 6)
   }
 
   function load() {

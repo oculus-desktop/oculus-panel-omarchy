@@ -240,7 +240,7 @@ Item {
             width: optionList.width
             height: root.popupRowHeight
             color: index === optionList.currentIndex
-              ? Elementary.accent(0.22)
+              ? Elementary.rowFill
               : "transparent"
 
             Text {
@@ -251,7 +251,7 @@ Item {
               anchors.leftMargin: Style.spacing.controlPaddingX
               anchors.rightMargin: Style.spacing.controlPaddingX
               text: root.optionLabel(modelData)
-              color: index === optionList.currentIndex ? root.accent : root.foreground
+              color: index === optionList.currentIndex && !Elementary.square ? root.accent : root.foreground
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
               elide: Text.ElideRight

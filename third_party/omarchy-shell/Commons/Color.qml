@@ -90,6 +90,9 @@ QtObject {
   readonly property real glassAlpha: pickAlpha("glass.alpha", 1.0)
   readonly property bool glass: glassAlpha < 1
 
+  // Square (Oculus): the Tokyo theme's look. The host rounds nothing, and Elementary.qml draws the controls flat.
+  readonly property bool square: pick("square.corners", "") === "true"
+
   function glassed(base) {
     if (!glass) return base
     var stain = pickAlpha("glass.stain", 0)

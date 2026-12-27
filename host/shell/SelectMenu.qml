@@ -43,10 +43,10 @@ Item {
       anchors.centerIn: parent
       width: 420
       height: column.implicitHeight + 24
-      radius: 6
+      radius: Commons.Style.cornerRadius
       color: Commons.Color.glassed(Commons.Color.popups.background)
       border.width: 1
-      border.color: Elementary.border
+      border.color: Elementary.square ? Commons.Color.popups.border : Elementary.border
 
       MouseArea { anchors.fill: parent } // a click on the card is not one outside it
 
@@ -101,12 +101,13 @@ Item {
             required property var modelData
             required property int index
             readonly property bool current: index === list.currentIndex
-            readonly property color ink: current ? Elementary.textOn(Commons.Color.accent) : Commons.Color.popups.text
+            readonly property color ink: current && !Elementary.square ? Elementary.textOn(Commons.Color.accent)
+              : Commons.Color.popups.text
 
             width: list.width
             height: modelData.subtext === "" ? 32 : 48
-            radius: 3
-            color: current ? Commons.Color.accent : "transparent"
+            radius: Elementary.controlRadius
+            color: !current ? "transparent" : Elementary.square ? Elementary.rowFill : Commons.Color.accent
 
             Column {
               anchors.verticalCenter: parent.verticalCenter

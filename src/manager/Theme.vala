@@ -8,13 +8,16 @@
  *
  * Under the Stained Glass theme shell.toml also asks for glass: the kit's panels and menus turn see-through, take a
  * little of the accent color and ask the compositor to blur what is behind them. Never under high contrast.
+ *
+ * Under the Tokyo theme both files take its palette, the accent becomes that theme's hue of it, and shell.toml asks
+ * for square corners and no bevels or shadows.
  */
 public class PanelPlugins.Theme : Object {
     public string dir { get; construct; }
 
     private bool dark = false;
     private string accent = "#3689e6";
-    private bool stained_glass = false;
+    private string theme = "watson";
     private bool high_contrast = false;
 
     private const string APPEARANCE = "org.freedesktop.appearance";
@@ -62,7 +65,7 @@ public class PanelPlugins.Theme : Object {
     private bool apply (string space, string key, Variant value) {
         if (space == DESKTOP) {
             if (key == "theme" && value.is_of_type (VariantType.STRING)) {
-                stained_glass = value.get_string () == "stained-glass";
+                theme = value.get_string ();
                 return true;
             }
             return false;
@@ -128,12 +131,139 @@ alpha = 0.75
 stain = 0.1
 """;
 
-    public static string shell (bool glass) {
-        return glass ? SHELL + GLASS : SHELL;
+    /* Tokyo Night, and the day version of it */
+    private struct Palette {
+        unowned string side;
+        unowned string card;
+        unowned string field;
+        unowned string line;
+        unowned string text;
+        unowned string dim;
+        unowned string selection;
+        unowned string on_accent;
     }
 
-    public static string colors (bool dark, string accent) {
-        string[,] values = {
+    private static Palette tokyo (bool dark, bool high_contrast) {
+        Palette p = dark
+            ? Palette () { side = "#16161e", card = "#222436", field = "#1a1b26", line = "#3b4261", text = "#c0caf5",
+                           dim = "#a9b1d6", selection = "#283457", on_accent = "#16161e" }
+            : Palette () { side = "#d0d5e3", card = "#ececf1", field = "#e1e2e7", line = "#a8aecb", text = "#343b58",
+                           dim = "#4c5478", selection = "#b7c1e3", on_accent = "#ffffff" };
+        /* Stronger text and lines, the same shape */
+        if (high_contrast) {
+            p.line = p.dim;
+            p.text = dark ? "#ffffff" : "#000000";
+            p.dim = p.text;
+        }
+        return p;
+    }
+
+    /* The elementary accent colors as the desktop sends them, and what each is under Tokyo by day and by night */
+    private const string[] ACCENTS = {
+        "#ed5353", "#b63737", "#f7768e", // strawberry
+        "#ffa154", "#9a5000", "#ff9e64", // orange
+        "#f9c440", "#7c6037", "#e0af68", // banana
+        "#68b723", "#526c35", "#9ece6a", // lime
+        "#28bca3", "#0e715d", "#73daca", // mint
+        "#3689e6", "#2563ba", "#7aa2f7", // blueberry
+        "#a56de2", "#7847bd", "#bb9af7", // grape
+        "#de3e80", "#c5005f", "#ff75a0", // bubblegum
+        "#8a715e", "#7a5c48", "#c0a18a", // cocoa
+        "#667885", "#5c638a", "#8a91b8", // slate
+        "#e7c591", "#756244", "#cfb99a"  // latte
+    };
+
+    /* The Tokyo hue of the elementary accent nearest to this color, as Granite picks it */
+    public static unowned string tokyo_accent (bool dark, string accent) {
+        var nearest = 0;
+        var best = int.MAX;
+        for (var i = 0; i < ACCENTS.length; i += 3) {
+            var distance = 0;
+            for (var c = 1; c < 7; c += 2) {
+                var difference = hex (ACCENTS[i], c) - hex (accent, c);
+                distance += difference * difference;
+            }
+            if (distance < best) {
+                best = distance;
+                nearest = i;
+            }
+        }
+        return ACCENTS[nearest + (dark ? 2 : 1)];
+    }
+
+    private static int hex (string color, int at) {
+        return color[at].xdigit_value () * 16 + color[at + 1].xdigit_value ();
+    }
+
+    /* Solid, with a line round each surface; [square] is what the host and the kit's controls add to that */
+    private static string tokyo_shell (bool dark, bool high_contrast) {
+        var p = tokyo (dark, high_contrast);
+        return """[popups]
+border = "%1$s"
+border-alpha = 1
+
+[menu]
+border = "%1$s"
+border-alpha = 1
+selected-background = "%2$s"
+selected-background-alpha = 1
+selected-text = "foreground"
+
+[tooltip]
+background = "%3$s"
+background-alpha = 1
+text = "%4$s"
+border = "%1$s"
+border-alpha = 1
+
+[controls]
+normal-color = "%1$s"
+normal-border-alpha = 1
+selected-color = "accent"
+selected-fill-alpha = 0.22
+focus-color = "accent"
+focus-border = "accent"
+focus-border-width = 2
+focus-border-alpha = 1
+
+[square]
+corners = true
+field = "%5$s"
+line = "%1$s"
+selection = "%2$s"
+on-accent = "%6$s"
+""".printf (p.line, p.selection, p.side, p.text, p.field, p.on_accent);
+    }
+
+    public static string shell (string theme, bool dark = false, bool high_contrast = false) {
+        if (theme == "tokyo") {
+            return tokyo_shell (dark, high_contrast);
+        }
+        return theme == "stained-glass" && !high_contrast ? SHELL + GLASS : SHELL;
+    }
+
+    public static string colors (bool dark, string accent, string theme = "watson", bool high_contrast = false) {
+        if (theme == "tokyo") {
+            var p = tokyo (dark, high_contrast);
+            return format ({
+                { "mode", dark ? "dark" : "light" },
+                { "accent", tokyo_accent (dark, accent) },
+                { "selection", p.selection },
+                { "muted", p.dim },
+                { "background", p.card },
+                { "foreground", p.text },
+                { "urgent", dark ? "#f7768e" : "#b63737" },
+                { "red", dark ? "#f7768e" : "#b63737" },
+                { "orange", dark ? "#ff9e64" : "#9a5000" },
+                { "yellow", dark ? "#e0af68" : "#7c6037" },
+                { "green", dark ? "#9ece6a" : "#526c35" },
+                { "cyan", dark ? "#73daca" : "#0e715d" },
+                { "blue", dark ? "#7aa2f7" : "#2563ba" },
+                { "magenta", dark ? "#bb9af7" : "#7847bd" }
+            });
+        }
+
+        return format ({
             { "mode", dark ? "dark" : "light" },
             { "accent", accent },
             { "selection", dark ? "#4d4d4d" : "#d4d4d4" },
@@ -148,8 +278,10 @@ stain = 0.1
             { "cyan", dark ? "#43d6b5" : "#007367" },
             { "blue", dark ? "#64baff" : "#0d52bf" },
             { "magenta", dark ? "#cd9ef7" : "#7a36b1" }
-        };
+        });
+    }
 
+    private static string format (string[,] values) {
         var text = new StringBuilder ();
         for (int i = 0; i < values.length[0]; i++) {
             text.append_printf ("%s = \"%s\"\n", values[i, 0], values[i, 1]);
@@ -159,8 +291,8 @@ stain = 0.1
 
     private void write () {
         try {
-            FileUtils.set_contents (Path.build_filename (dir, "colors.toml"), colors (dark, accent));
-            FileUtils.set_contents (Path.build_filename (dir, "shell.toml"), shell (stained_glass && !high_contrast));
+            FileUtils.set_contents (Path.build_filename (dir, "colors.toml"), colors (dark, accent, theme, high_contrast));
+            FileUtils.set_contents (Path.build_filename (dir, "shell.toml"), shell (theme, dark, high_contrast));
         } catch (FileError e) {
             warning ("Could not write the theme: %s", e.message);
         }

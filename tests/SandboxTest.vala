@@ -204,10 +204,47 @@ void main (string[] args) {
         assert ("mode = \"dark\"\n" in Theme.colors (true, "#123456"));
         assert ("accent = \"#123456\"\n" in Theme.colors (false, "#123456"));
 
-    // Glass is asked for only when wanted, and the rest of the look is the same
-    assert_false ("[glass]" in Theme.shell (false));
-    assert_true ("[glass]\nalpha = 0.75\n" in Theme.shell (true));
-    assert_true (Theme.shell (true).has_prefix (Theme.shell (false)));
+        // Glass is asked for only under Stained Glass without high contrast, and the rest of the look is the same
+        assert_false ("[glass]" in Theme.shell ("watson"));
+        assert_true ("[glass]\nalpha = 0.75\n" in Theme.shell ("stained-glass"));
+        assert_true (Theme.shell ("stained-glass").has_prefix (Theme.shell ("watson")));
+        assert_cmpstr (Theme.shell ("stained-glass", false, true), EQ, Theme.shell ("watson"));
+    });
+
+    // Tokyo's palette, corners and accents; a theme this does not know looks like Watson
+    Test.add_func ("/theme/tokyo", () => {
+        var night = Theme.colors (true, "#3689e6", "tokyo");
+        assert_true ("accent = \"#7aa2f7\"\n" in night);
+        assert_true ("background = \"#222436\"\nforeground = \"#c0caf5\"\n" in night);
+        var day = Theme.colors (false, "#a56de2", "tokyo");
+        assert_true ("accent = \"#7847bd\"\n" in day);
+        assert_true ("background = \"#ececf1\"\nforeground = \"#343b58\"\n" in day);
+
+        var shell = Theme.shell ("tokyo", true);
+        assert_true ("[square]\ncorners = true\n" in shell);
+        assert_true ("background = \"#16161e\"" in shell);
+        assert_true ("line = \"#3b4261\"" in shell);
+        assert_true ("on-accent = \"#16161e\"" in shell);
+        assert_false ("[glass]" in shell);
+        assert_true ("line = \"#a8aecb\"" in Theme.shell ("tokyo", false));
+
+        // High contrast: the same shape with stronger text and lines
+        assert_true ("line = \"#a9b1d6\"" in Theme.shell ("tokyo", true, true));
+        assert_true ("line = \"#4c5478\"" in Theme.shell ("tokyo", false, true));
+        assert_true ("foreground = \"#ffffff\"" in Theme.colors (true, "#3689e6", "tokyo", true));
+        assert_true ("foreground = \"#000000\"" in Theme.colors (false, "#3689e6", "tokyo", true));
+
+        // The portal's colors are rounded, so the nearest accent counts
+        string[] sent = { "#ec5252", "#ffa154", "#f9c440", "#68b723", "#28bca3", "#3689e6", "#a56de2", "#de3e80",
+                          "#8a715e", "#667885", "#e7c591" };
+        string[] by_night = { "#f7768e", "#ff9e64", "#e0af68", "#9ece6a", "#73daca", "#7aa2f7", "#bb9af7", "#ff75a0",
+                              "#c0a18a", "#8a91b8", "#cfb99a" };
+        for (var i = 0; i < sent.length; i++) {
+            assert_cmpstr (Theme.tokyo_accent (true, sent[i]), EQ, by_night[i]);
+        }
+
+        assert_cmpstr (Theme.colors (true, "#123456", "other"), EQ, Theme.colors (true, "#123456"));
+        assert_cmpstr (Theme.shell ("other"), EQ, Theme.shell ("watson"));
     });
 
     Test.run ();

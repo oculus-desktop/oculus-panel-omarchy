@@ -7,7 +7,7 @@ Rectangle {
 
   anchors.fill: parent
   anchors.margins: -2
-  radius: targetRadius + 2
+  radius: Elementary.corner(targetRadius + 2)
   color: "transparent"
   border.width: 2
   border.color: Elementary.accent(0.3)
