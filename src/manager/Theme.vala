@@ -118,9 +118,9 @@ border-alpha = 0
 normal-border-alpha = 0.18
 selected-color = "accent"
 selected-fill-alpha = 0.22
-focus-color = "accent"
-focus-border = "accent"
-focus-border-width = 2
+focus-color = "foreground"
+focus-border = "foreground"
+focus-border-width = 1
 focus-border-alpha = 0.8
 """;
 
