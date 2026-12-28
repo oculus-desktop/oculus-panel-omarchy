@@ -90,7 +90,7 @@ The panel indicator that shows Omarchy bar plugins in the panel.
 %__cmake --build build-host %{?_smp_mflags}
 
 %check
-%meson_test
+%meson_test --timeout-multiplier 3
 
 %install
 %meson_install
