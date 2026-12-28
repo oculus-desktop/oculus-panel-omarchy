@@ -101,6 +101,8 @@ install -Dpm0644 COPYING %{buildroot}%{_licensedir}/%{name}/COPYING
 
 %files
 %license COPYING
+%license %{_licensedir}/%{name}/LICENSE.omarchy
+%license %{_licensedir}/%{name}/LICENSE.quickshell
 %{_bindir}/omarchy
 %{_bindir}/omarchy-shell
 %{_libexecdir}/oculus-panel-emoji
