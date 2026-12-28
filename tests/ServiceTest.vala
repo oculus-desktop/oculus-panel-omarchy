@@ -408,6 +408,12 @@ private void test_plugins (string program) {
     assert_true ("oculus_panel_attach_v1;oculus_clipboard_read;" in grant);
     // With full access the host is run as it is
     wait_until (() => "host beta" in slurp (Path.build_filename (dir, "log")), "beta's host");
+    // but can still run Omarchy's commands, after the system's
+    wait_until (() => "host beta path=" in slurp (Path.build_filename (dir, "log.env")), "beta's environment");
+    var environment = slurp (Path.build_filename (dir, "log.env"));
+    var omarchy = environment.split ("host beta path=")[1].split ("\n")[0].split (" omarchy=")[1];
+    assert_cmpstr (omarchy, NE, "");
+    assert_true (":%s/bin omarchy=".printf (omarchy) in environment);
 
     var theme = slurp (runtime (".theme/colors.toml"));
     assert_true ("mode = \"dark\"" in theme);

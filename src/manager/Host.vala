@@ -471,6 +471,10 @@ public class PanelPlugins.Host : Object {
     private void spawn () {
         var launcher = new SubprocessLauncher (NONE);
         if (unconfined) {
+            // Omarchy's commands, after the system's own so that real tools still come first
+            launcher.setenv ("PATH", "%s:%s".printf (Environment.get_variable ("PATH") ?? "/usr/bin",
+                                                     Path.build_filename (paths.omarchy_path, "bin")), true);
+            launcher.setenv ("OMARCHY_PATH", paths.omarchy_path, true);
             launcher.setenv ("OCULUS_PLUGIN_ID", widget.id, true);
             launcher.setenv ("OCULUS_PLUGIN_WIDGET", widget.widget_path, true);
             launcher.setenv ("OCULUS_PLUGIN_SERVICE", widget.service_path, true);
