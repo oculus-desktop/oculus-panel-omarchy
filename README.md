@@ -35,10 +35,11 @@ enforces this (`oculus-mutter` patch `0011`), by the plugin's security context.
 Limits: with `network` the plugin also reaches services on localhost; with `system_monitor` it sees every process.
 
 ## Parts
-- `src/indicator`: a Wingpanel module with an empty slot per widget.
 - `src/manager`: `com.oculusdesktop.PanelPlugins`, started over D-Bus. Reads `~/.config/omarchy/shell.json` and
   `plugins/<id>/manifest.json`, runs one host per widget and talks to it over a socket in
-  `$XDG_RUNTIME_DIR/oculus-panel-plugins/`.
+  `$XDG_RUNTIME_DIR/oculus-panel-plugins/`. It registers each widget with Wingpanel's `com.oculusdesktop.PanelIndicators`
+  service (`src/manager/Wingpanel.vala`), which keeps an empty place for it in the panel, in the bar's order, and decides
+  which popover or plugin panel is open. Wingpanel starts the manager.
 - `src/sandbox`: `oculus-panel-sandbox`, which sets up the security context and runs bubblewrap.
 - `host`: Quickshell at Omarchy's pinned commit plus the `Oculus.Panel` QML module, and `shell/shell.qml`.
   The host draws the widget over its slot; gala keeps that surface with the panel (`attach_to_panel`).
@@ -95,7 +96,7 @@ configuration, special workspaces, focus grabs, `hyprsunset`) answers that it is
     cmake -G Ninja -S host -B build-host -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build-host
     install -Dm755 build-host/quickshell/src/oculus-panel-host /usr/libexec/oculus-panel-host
 
-Needs a gala with the `oculus_panel_attach_v1` global.
+Needs a gala with the `oculus_panel_attach_v1` global and a Wingpanel with `com.oculusdesktop.PanelIndicators`.
 
 ## Tests
 

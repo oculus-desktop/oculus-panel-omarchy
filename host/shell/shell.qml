@@ -74,7 +74,7 @@ ShellRoot {
     background: Commons.Color.background
     urgent: Commons.Color.urgent
     fontFamily: Style.font.family
-    barSize: root.slot ? root.slot.height : 30
+    barSize: root.panelHeight
     _requestPopout: owner => shellApi.requestPopout(barApi, owner)
     _releasePopout: owner => shellApi.releasePopout(barApi, owner)
     _moduleWidgets: id => root.widget ? [root.widget] : []
@@ -82,6 +82,9 @@ ShellRoot {
     _hideTooltip: target => tooltip.hide(target)
     _run: command => Quickshell.execDetached(["sh", "-c", command])
   }
+
+  // As tall as the panel, so that popups the kit places by the bar's size open below all of it
+  readonly property int panelHeight: slot ? (slot.panel_height || slot.y + slot.height) : 30
 
   function sendState() {
     link.sendWidth(widget ? widget.implicitWidth : 0)
@@ -101,8 +104,7 @@ ShellRoot {
     // Full width, because Omarchy's panels place themselves as if the bar spans the screen. Only the widget's slot
     // takes clicks.
     anchors { top: true; left: true; right: true }
-    margins.top: root.slot ? root.slot.y : 0
-    implicitHeight: root.slot ? root.slot.height : 30
+    implicitHeight: root.panelHeight
     screen: Quickshell.screens.find(s => root.slot && s.name === root.slot.output) ?? Quickshell.screens[0]
     visible: root.slot !== null && root.slot.visible
     color: "transparent"
@@ -114,8 +116,14 @@ ShellRoot {
     Item {
       id: holder
       x: root.slot ? root.slot.x : 0
+      y: root.slot ? root.slot.y : 0
       width: childrenRect.width
-      height: parent.height
+      height: root.slot ? root.slot.height : root.panelHeight
+
+      // The panel cannot see the pointer under this surface, and switches popovers as it moves along
+      HoverHandler {
+        onHoveredChanged: if (hovered) link.sendHover()
+      }
     }
 
     PanelAttach { item: holder }

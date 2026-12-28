@@ -1,4 +1,4 @@
-# The Wingpanel indicator and the manager. The host is built with CMake from host/ (see README.md).
+# The manager. The host is built with CMake from host/ (see README.md).
 project('oculus-panel-omarchy', 'vala', 'c', 'cpp', version: '0.1.0', meson_version: '>= 0.64',
         default_options: ['cpp_std=c++20'])
 
@@ -8,7 +8,6 @@ libexecdir = prefix / get_option('libexecdir')
 datadir = prefix / get_option('datadir')
 shell_dir = datadir / 'oculus-panel-omarchy' / 'shell'
 
-wingpanel_dep = dependency('wingpanel-9')
 gio_deps = [dependency('gio-2.0'), dependency('gio-unix-2.0'), dependency('json-glib-1.0'), meson.get_compiler('vala').find_library('posix'),
             meson.get_compiler('c').find_library('m')]
 
@@ -38,7 +37,7 @@ config_sources = files('src/manager/Config.vala', 'src/manager/Permissions.vala'
                        'src/manager/Menu.vala', 'src/manager/HyprlandModel.vala', 'src/manager/Desktop.vala', 'src/manager/HyprlandServer.vala',
                        'src/manager/Controls.vala')
 service_sources = files('src/manager/Main.vala', 'src/manager/Application.vala', 'src/manager/Host.vala',
-                        'src/manager/Broker.vala')
+                        'src/manager/Broker.vala', 'src/manager/Wingpanel.vala')
 
 executable(
     'oculus-panel-plugins',
@@ -56,15 +55,6 @@ executable(
     dependencies: [dependency('gtk4', version: '>=4.10')],
     install: true,
     install_dir: libexecdir
-)
-
-shared_module(
-    'omarchy',
-    files('src/indicator/Indicator.vala'),
-    dependencies: [dependency('gtk4', version: '>=4.10'), dependency('graphene-gobject-1.0'), wingpanel_dep,
-                   meson.get_compiler('c').find_library('m')],
-    install: true,
-    install_dir: wingpanel_dep.get_variable('indicatorsdir', pkgconfig_define: ['libdir', libdir])
 )
 
 # The stand-ins for Omarchy's commands: one program under many names
@@ -157,12 +147,6 @@ test('controls',
                 dependencies: gio_deps),
      env: {'GSETTINGS_SCHEMA_DIR': meson.current_build_dir(), 'GSETTINGS_BACKEND': 'memory'},
      depends: test_schemas)
-
-wingpanel_test_deps = [dependency('gtk4'), dependency('graphene-gobject-1.0'), wingpanel_dep, dependency('gmodule-2.0'),
-                       dependency('gio-2.0'), meson.get_compiler('c').find_library('m')]
-test('indicator', executable('test-indicator', files('src/indicator/Indicator.vala', 'tests/IndicatorTest.vala'),
-                             dependencies: wingpanel_test_deps),
-     env: {'GTK_A11Y': 'none', 'GSK_RENDERER': 'cairo'})
 
 test('emoji', executable('test-emoji', files('src/emoji/EmojiWindow.vala', 'tests/EmojiTest.vala'),
                          dependencies: [dependency('gtk4', version: '>=4.10')]),

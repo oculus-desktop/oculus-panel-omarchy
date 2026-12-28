@@ -54,6 +54,49 @@ public class FakeGala : Object {
     }
 }
 
+/* Stands for Wingpanel's side: keeps what is registered, and says what is asked of it */
+[DBus (name = "com.oculusdesktop.PanelIndicators")]
+public class FakeIndicators : Object {
+    [DBus (visible = false)]
+    public GenericArray<string> calls = new GenericArray<string> ();
+    [DBus (visible = false)]
+    public string client = "";
+    private uint last = 0;
+
+    public void register (uint version, HashTable<string, Variant> options, BusName sender, out uint id,
+                          out uint host_version) throws Error {
+        client = sender;
+        id = ++last;
+        host_version = 1;
+        calls.add ("register %u %s %u %s".printf (id, options["group"].get_string (), options["position"].get_uint32 (),
+                                                 options["can-open"].get_boolean ().to_string ()));
+    }
+
+    public void unregister (uint id) throws Error {
+        calls.add ("unregister %u".printf (id));
+    }
+
+    public void set_width (uint id, uint width) throws Error {
+        calls.add ("width %u %u".printf (id, width));
+    }
+
+    public void set_visible (uint id, bool visible) throws Error {
+        calls.add ("visible %u %s".printf (id, visible.to_string ()));
+    }
+
+    public void entered (uint id) throws Error {
+        calls.add ("entered %u".printf (id));
+    }
+
+    public void request_open (uint id) throws Error {
+        calls.add ("open %u".printf (id));
+    }
+
+    public void request_close (uint id) throws Error {
+        calls.add ("close %u".printf (id));
+    }
+}
+
 [DBus (name = "com.oculusdesktop.Family1")]
 public class FakeFamily : Object {
     [DBus (visible = false)]
@@ -74,6 +117,7 @@ private TestDBus test_bus;
 private DBusConnection bus;
 private FakeGala gala;
 private FakeFamily family;
+private FakeIndicators indicators;
 private Subprocess? child = null;
 
 private string config (string path) {
@@ -279,6 +323,8 @@ private void serve_desktop () throws Error {
     bus.register_object ("/com/oculusdesktop/gala/DesktopIntegration", gala);
     family = new FakeFamily ();
     bus.register_object ("/com/oculusdesktop/Family1", family);
+    indicators = new FakeIndicators ();
+    bus.register_object ("/com/oculusdesktop/PanelIndicators", indicators);
     // mutter's and the portal's answers are fixed, and their types too nested to declare: answered as messages
     bus.add_filter ((connection, message, incoming) => {
         if (!incoming || message.get_message_type () != METHOD_CALL) {
@@ -308,8 +354,35 @@ private void serve_desktop () throws Error {
         return null;
     });
     foreach (unowned var name in new string[] { "com.oculusdesktop.gala.DesktopIntegration", "com.oculusdesktop.Family1",
-                                                "org.gnome.Mutter.DisplayConfig", "org.freedesktop.portal.Desktop" }) {
+                                                "org.gnome.Mutter.DisplayConfig", "org.freedesktop.portal.Desktop",
+                                                "com.oculusdesktop.PanelIndicators" }) {
         own (name);
+    }
+}
+
+private string panel_calls () {
+    var all = new StringBuilder ();
+    for (uint i = 0; i < indicators.calls.length; i++) {
+        all.append (indicators.calls[i]).append_c ('\n');
+    }
+    return all.str;
+}
+
+private void panel_says (string signal_name, Variant parameters) {
+    try {
+        bus.emit_signal (indicators.client, "/com/oculusdesktop/PanelIndicators", "com.oculusdesktop.PanelIndicators",
+                         signal_name, parameters);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+}
+
+private void release_name (string name) {
+    try {
+        bus.call_sync ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
+                       new Variant ("(s)", name), null, NONE, -1);
+    } catch (Error e) {
+        error ("%s", e.message);
     }
 }
 
@@ -351,8 +424,22 @@ private void test_plugins (string program) {
     var alpha = new FakeHost ("alpha");
     var beta = new FakeHost ("beta");
 
-    call ("SetSlot", new Variant ("(ssiiisb)", "alpha", "DP-1", 10, 0, 24, "#fafafa", true));
-    alpha.expect ("\"type\":\"slot\"");
+    // Both widgets are in the panel, in the bar's order; only the one with a panel can be opened from there
+    wait_until (() => "register 1 omarchy 0 true" in panel_calls () && "register 2 omarchy 1 false" in panel_calls (),
+                "both widgets in the panel");
+
+    var placed = new VariantDict ();
+    placed.insert_value ("output", new Variant.string ("DP-1"));
+    placed.insert_value ("x", new Variant.int32 (10));
+    placed.insert_value ("y", new Variant.int32 (4));
+    placed.insert_value ("height", new Variant.int32 (24));
+    placed.insert_value ("panel-height", new Variant.int32 (32));
+    placed.insert_value ("foreground", new Variant.string ("#fafafa"));
+    placed.insert_value ("shown", new Variant.boolean (true));
+    panel_says ("Slot", new Variant ("(u@a{sv})", 1, placed.end ()));
+    var slot = alpha.expect ("\"type\":\"slot\"");
+    assert_true ("\"x\":10" in slot);
+    assert_true ("\"panel_height\":32" in slot);
 
     alpha.send ("junk");
     alpha.send ("3");
@@ -360,6 +447,14 @@ private void test_plugins (string program) {
     alpha.send ("{\"type\":\"width\",\"width\":40}");
     alpha.send ("{\"type\":\"width\",\"width\":[]}");
     wait_until (() => listed () == "alpha:40 beta:0 ", "the width");
+    wait_until (() => "width 1 40" in panel_calls () && "visible 1 true" in panel_calls (), "the panel to hear it");
+
+    alpha.send ("{\"type\":\"hover\"}");
+    wait_until (() => "entered 1" in panel_calls (), "the pointer to be reported");
+
+    // The panel asks for the plugin's panel, and for it to go
+    panel_says ("Open", new Variant ("(uu)", 1, 1));
+    alpha.expect ("\"type\":\"summon\"");
 
     assert_true (request ("alpha", "summon"));
     alpha.expect ("\"type\":\"summon\"");
@@ -373,8 +468,22 @@ private void test_plugins (string program) {
     spin (100);
     alpha.send ("{\"type\":\"popup\",\"open\":true}");
     beta.expect ("\"type\":\"close\"");
-    call ("ClosePopups");
+    wait_until (() => "open 1" in panel_calls (), "the panel to hear of it");
+    panel_says ("Close", new Variant ("(uu)", 1, 2));
     alpha.expect ("\"type\":\"close\"");
+    alpha.send ("{\"type\":\"popup\",\"open\":false}");
+    wait_until (() => "close 1" in panel_calls (), "the panel to hear it went");
+
+    // A panel that restarted has forgotten everything, and is told again
+    indicators.calls = new GenericArray<string> ();
+    release_name ("com.oculusdesktop.PanelIndicators");
+    spin (100);
+    try {
+        own ("com.oculusdesktop.PanelIndicators");
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    wait_until (() => "register 3 omarchy 0 true" in panel_calls (), "the widgets to be registered again");
 
     test_calls (alpha);
     test_broker (alpha);

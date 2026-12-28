@@ -71,6 +71,8 @@ private slots:
 		QVERIFY(next(socket).value("open").toBool());
 		link.sendSettings({{"a", 1}});
 		QCOMPARE(next(socket).value("settings").toObject().value("a").toInt(), 1);
+		link.sendHover();
+		QCOMPARE(next(socket).value("type").toString(), "hover");
 
 		// Unchanged targets are not sent again
 		link.sendTargets();

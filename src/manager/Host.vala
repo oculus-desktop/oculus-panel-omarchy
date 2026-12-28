@@ -7,6 +7,8 @@ public class PanelPlugins.Host : Object {
     public Widget widget { get; construct set; }
     public uint width { get; private set; default = 0; }
     public signal void popup_changed (bool open);
+    /** The pointer came over the widget */
+    public signal void hovered ();
     /** The plugin asked to keep these as its settings */
     public signal void settings_saved (Json.Object settings);
 
@@ -160,7 +162,7 @@ public class PanelPlugins.Host : Object {
     // A D-Bus proxy exits when the end of its pipe that is held here closes
     private GenericArray<UnixInputStream> proxy_pipes = new GenericArray<UnixInputStream> ();
     private string? slot_message;
-    private bool popup_open = false;
+    public bool popup_open { get; private set; default = false; }
     private int restarts = 0;
     private bool stopped = false;
 
@@ -416,7 +418,7 @@ public class PanelPlugins.Host : Object {
         return result;
     }
 
-    public void set_slot (string output, int x, int y, int height, string foreground, bool visible) {
+    public void set_slot (string output, int x, int y, int height, int panel_height, string foreground, bool visible) {
         var builder = new Json.Builder ();
         builder.begin_object ()
             .set_member_name ("type").add_string_value ("slot")
@@ -424,6 +426,7 @@ public class PanelPlugins.Host : Object {
             .set_member_name ("x").add_int_value (x)
             .set_member_name ("y").add_int_value (y)
             .set_member_name ("height").add_int_value (height)
+            .set_member_name ("panel_height").add_int_value (panel_height)
             .set_member_name ("foreground").add_string_value (foreground)
             .set_member_name ("visible").add_boolean_value (visible)
             .end_object ();
@@ -581,6 +584,9 @@ public class PanelPlugins.Host : Object {
                     }
                     targets = found;
                 }
+                return;
+            case "hover":
+                hovered ();
                 return;
             case "ipc-result":
                 var seq = message.get_member ("seq");

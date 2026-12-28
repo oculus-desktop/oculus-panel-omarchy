@@ -27,6 +27,7 @@ public:
 	Q_INVOKABLE void open();
 	Q_INVOKABLE void sendWidth(qreal width);
 	Q_INVOKABLE void sendPopup(bool open);
+	Q_INVOKABLE void sendHover();
 	Q_INVOKABLE void sendSettings(const QVariantMap& settings);
 	/// Tells the manager which targets to send here, if that changed
 	Q_INVOKABLE void sendTargets();

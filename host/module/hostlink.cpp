@@ -41,6 +41,8 @@ void HostLink::sendWidth(qreal width) { this->send({{"type", "width"}, {"width",
 
 void HostLink::sendPopup(bool open) { this->send({{"type", "popup"}, {"open", open}}); }
 
+void HostLink::sendHover() { this->send({{"type", "hover"}}); }
+
 void HostLink::sendSettings(const QVariantMap& settings) {
 	this->send({{"type", "settings"}, {"settings", QJsonObject::fromVariantMap(settings)}});
 }

@@ -11,9 +11,6 @@ public struct PanelPlugins.WidgetInfo {
 public class PanelPlugins.Service : Object {
     /** A widget was added or removed */
     public signal void changed ();
-    public signal void width_changed (string id, uint width);
-    /** A widget opened its panel */
-    public signal void popup_opened (string id);
 
     private GenericArray<Host> hosts = new GenericArray<Host> ();
     private string config_dir;
@@ -23,6 +20,7 @@ public class PanelPlugins.Service : Object {
     private bool allow_full_access = false;
     private Theme theme;
     private Desktop desktop = new Desktop ();
+    private Wingpanel wingpanel;
 
     internal async void start () {
         allow_full_access = yield may_have_full_access ();
@@ -47,10 +45,20 @@ public class PanelPlugins.Service : Object {
         theme = new Theme (Path.build_filename (runtime_dir, ".theme"));
         yield theme.start ();
 
+        try {
+            wingpanel = new Wingpanel (yield Bus.get (BusType.SESSION));
+        } catch (Error e) {
+            warning ("The widgets cannot be shown in the panel: %s", e.message);
+        }
+
         reload ();
     }
 
     internal void stop () {
+        if (wingpanel != null) {
+            wingpanel.stop ();
+        }
+
         for (uint i = 0; i < hosts.length; i++) {
             hosts[i].stop ();
         }
@@ -65,15 +73,6 @@ public class PanelPlugins.Service : Object {
             }
         }
         return result;
-    }
-
-    /** Where Wingpanel put a widget's slot, in the coordinates of its monitor */
-    public void set_slot (string id, string output, int x, int y, int height, string foreground, bool visible) throws Error {
-        for (uint i = 0; i < hosts.length; i++) {
-            if (hosts[i].widget.id == id) {
-                hosts[i].set_slot (output, x, y, height, foreground, visible);
-            }
-        }
     }
 
     /** Shows, hides or toggles a plugin's panel, or calls one of its functions. False if it has none. */
@@ -126,12 +125,6 @@ public class PanelPlugins.Service : Object {
         result = answer;
     }
 
-    public void close_popups () throws Error {
-        for (uint i = 0; i < hosts.length; i++) {
-            hosts[i].close_popup ();
-        }
-    }
-
     // Each widget is its own process, so only one open panel at a time is kept here
     private void on_popup_opened (string id) {
         for (uint i = 0; i < hosts.length; i++) {
@@ -139,8 +132,6 @@ public class PanelPlugins.Service : Object {
                 hosts[i].close_popup ();
             }
         }
-
-        popup_opened (id);
     }
 
     private void on_settings_saved (Host host, Json.Object settings) {
@@ -229,8 +220,6 @@ public class PanelPlugins.Service : Object {
 
                 host = new Host (widgets[i]);
                 var id = widgets[i].id;
-                unowned var created = host;
-                host.notify["width"].connect (() => width_changed (id, created.width));
                 host.settings_saved.connect (on_settings_saved);
                 host.popup_changed.connect ((open) => {
                     if (open) {
@@ -248,6 +237,17 @@ public class PanelPlugins.Service : Object {
         }
 
         hosts = next;
+        if (wingpanel != null) {
+            // Only the plugins with a place in the bar
+            Host[] widget_hosts = {};
+            for (uint i = 0; i < hosts.length; i++) {
+                if (hosts[i].widget.widget_path != "") {
+                    widget_hosts += hosts[i];
+                }
+            }
+            wingpanel.set_hosts (widget_hosts);
+        }
+
         if (different) {
             changed ();
         }
