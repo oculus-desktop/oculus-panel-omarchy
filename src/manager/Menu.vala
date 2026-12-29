@@ -94,7 +94,7 @@ namespace PanelPlugins.Menu {
 
     public void open (string screen) throws Error {
         if (screen.has_prefix ("indicator:")) {
-            new Subprocess (NONE, "com.oculusdesktop.wingpanel", "--toggle-indicator=" + screen.substring (10));
+            new Subprocess (NONE, "org.orbylis.panel", "--toggle-indicator=" + screen.substring (10));
         } else {
             AppInfo.launch_default_for_uri (screen, null);
         }
